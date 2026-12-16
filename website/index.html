@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#f8f7ff">
+<meta name="description" content="LifeVerse — build a life that's yours. Explore, create, and write your own story.">
+<title>LifeVerse — Your world. Your story.</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+:root{--ink:#211b3a;--muted:#77728e;--purple:#7657e8;--purple2:#a78bfa;--lav:#eee9ff;--line:#e9e5f4;--white:#fff;--shadow:0 22px 60px #4d3c8917}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#fbfaff;color:var(--ink);font-family:'DM Sans',sans-serif;overflow-x:hidden}a{color:inherit;text-decoration:none}.wrap{width:min(1160px,calc(100% - 48px));margin:auto}
+nav{height:82px;display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:11px;font:700 23px 'Space Grotesk';letter-spacing:-1px}.brand-mark{width:37px;height:37px;border-radius:13px;background:linear-gradient(145deg,#9a7cff,#6042d6);display:grid;place-items:center;color:white;box-shadow:0 7px 17px #7657e84a;font-size:20px}.navlinks{display:flex;gap:34px;color:#6f6985;font-size:14px;font-weight:600}.navlinks a:hover{color:var(--purple)}.nav-cta,.primary{border:0;background:var(--ink);color:white;padding:13px 20px;border-radius:13px;font-weight:700;cursor:pointer;transition:.2s;box-shadow:0 8px 20px #211b3a20}.nav-cta:hover,.primary:hover{transform:translateY(-2px);background:#3b2d68}.menu{display:none;background:none;border:0;font-size:25px;color:var(--ink)}
+.hero{padding:58px 0 90px;display:grid;grid-template-columns:1fr 1.08fr;align-items:center;gap:34px;min-height:620px}.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid #e5ddff;background:#f4f0ff;color:#7657d9;border-radius:99px;padding:8px 13px;font-size:12px;font-weight:800;letter-spacing:.5px}.dot{width:7px;height:7px;background:#8d6cf4;border-radius:50%;box-shadow:0 0 0 4px #8d6cf420}.hero h1{font:700 clamp(48px,6vw,76px)/1.02 'Space Grotesk';letter-spacing:-4px;margin:22px 0 20px}.hero h1 span{color:var(--purple);position:relative}.hero p{font-size:17px;line-height:1.8;color:var(--muted);max-width:490px;margin:0 0 29px}.hero-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.primary{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(120deg,#8062ec,#6547d5);padding:16px 22px;border-radius:14px}.secondary{padding:15px 19px;border:1px solid var(--line);border-radius:14px;font-weight:700;color:#5d5676;background:white}.micro{display:flex;gap:19px;margin-top:28px;color:#8b86a0;font-size:12px}.micro span{display:flex;align-items:center;gap:6px}
+.scene-wrap{position:relative;min-height:475px;display:grid;place-items:center;perspective:1000px}.glow{position:absolute;width:410px;height:410px;background:#cfc2ff80;filter:blur(75px);border-radius:50%}.scene{position:relative;width:min(540px,100%);height:430px;transform:rotateX(7deg) rotateY(-8deg);transform-style:preserve-3d;animation:float 7s ease-in-out infinite}.platform{position:absolute;left:8%;top:27%;width:85%;height:63%;transform:rotateX(58deg) rotateZ(-32deg);border-radius:34px;background:linear-gradient(145deg,#d9d0ff,#a997ed 60%,#8770db);box-shadow:24px 32px 0 #7561bd,0 45px 70px #5d4a9b38;overflow:hidden}.platform:before{content:"";position:absolute;inset:12px;border:2px solid #ffffff75;border-radius:27px}.road{position:absolute;left:43%;top:-10%;width:19%;height:125%;background:#f4efff;transform:rotate(12deg);border-left:5px solid #c2b4f1;border-right:5px solid #c2b4f1}.park{position:absolute;left:9%;top:13%;width:29%;height:35%;background:#8ac9ad;border-radius:48% 52% 44% 56%;box-shadow:inset -10px -9px #6eae94}.water{position:absolute;right:7%;bottom:9%;width:32%;height:30%;background:linear-gradient(140deg,#9de0ed,#6cbfd7);border-radius:50%;box-shadow:inset -9px -8px #55a8c7}.building{position:absolute;z-index:3;transform:skewY(-30deg);border-radius:5px 5px 2px 2px;box-shadow:8px 8px 0 #7563b7}.building:before{content:"";position:absolute;left:0;right:0;top:-15px;height:15px;transform:skewX(45deg);transform-origin:bottom;background:#fff}.building:after{content:"";position:absolute;top:0;right:-15px;width:15px;height:100%;transform:skewY(45deg);transform-origin:left;background:#7863c0}.b1{left:22%;top:4%;width:68px;height:100px;background:#fff0c8}.b2{left:62%;top:16%;width:76px;height:132px;background:#c8baff}.b3{left:42%;top:52%;width:55px;height:73px;background:#ffd1dc}.b4{left:78%;top:58%;width:47px;height:85px;background:#bce8d8}.tree{position:absolute;z-index:4;width:28px;height:43px;background:#368e72;border-radius:50% 50% 45% 45%;box-shadow:0 9px 0 #27775e}.tree:after{content:"";position:absolute;left:11px;top:32px;width:6px;height:18px;background:#a87955}.t1{left:12%;top:58%}.t2{left:34%;top:20%}.t3{left:72%;top:77%}.t4{left:89%;top:34%}.avatar{position:absolute;z-index:6;left:49%;top:29%;width:36px;height:58px;transform:skewY(-30deg);filter:drop-shadow(5px 7px 0 #6a55ad)}.avatar .head{position:absolute;left:8px;top:0;width:20px;height:20px;border-radius:50%;background:#f2b994;border:3px solid #fff}.avatar .body{position:absolute;left:5px;top:19px;width:26px;height:33px;border-radius:9px 9px 5px 5px;background:#7657e8;border:3px solid #fff}.float-card{position:absolute;z-index:8;background:#fff;border:1px solid #f0edf8;border-radius:17px;padding:13px 16px;box-shadow:0 15px 35px #4b3b8520;display:flex;align-items:center;gap:10px;animation:floatCard 5s ease-in-out infinite}.float-card strong{display:block;font-size:12px}.float-card small{color:#928ca5;font-size:10px}.fc1{top:11%;left:1%}.fc2{right:0;bottom:12%;animation-delay:-2s}.bubble{width:33px;height:33px;border-radius:11px;background:#eee9ff;display:grid;place-items:center;font-size:17px}
+@keyframes float{0%,100%{transform:rotateX(7deg) rotateY(-8deg) translateY(0)}50%{transform:rotateX(7deg) rotateY(-8deg) translateY(-12px)}}@keyframes floatCard{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.section{padding:88px 0}.section-head{text-align:center;max-width:650px;margin:0 auto 44px}.kicker{color:var(--purple);font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase}.section h2{font:700 clamp(34px,4vw,48px)/1.1 'Space Grotesk';letter-spacing:-2px;margin:13px 0}.section-head p{color:var(--muted);line-height:1.7}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:19px}.feature{background:white;border:1px solid #eeeaf7;border-radius:22px;padding:26px;box-shadow:0 10px 35px #4d3c8908;transition:.25s}.feature:hover{transform:translateY(-6px);box-shadow:var(--shadow)}.feature-icon{width:49px;height:49px;border-radius:15px;background:#f0ebff;display:grid;place-items:center;font-size:23px;margin-bottom:21px}.feature h3{font:700 19px 'Space Grotesk';margin:0 0 9px}.feature p{color:var(--muted);font-size:14px;line-height:1.7;margin:0}
+.world{background:linear-gradient(135deg,#f0ecff,#faf8ff 60%,#e9f6ff);border-block:1px solid #eee9fa}.world-grid{display:grid;grid-template-columns:1fr 1fr;gap:55px;align-items:center}.world-art{height:350px;border-radius:28px;background:linear-gradient(145deg,#c9baff,#9b87e7);position:relative;overflow:hidden;box-shadow:0 25px 55px #6956aa30}.sun{position:absolute;width:120px;height:120px;background:#ffe7a8;border-radius:50%;right:13%;top:12%;box-shadow:0 0 60px #fff2b8}.hill{position:absolute;bottom:-75px;width:120%;height:230px;border-radius:50% 50% 0 0;background:#82c7a6;transform:rotate(-9deg);left:-10%}.hill.two{bottom:-125px;left:20%;background:#64ad91;transform:rotate(13deg)}.mini-house{position:absolute;z-index:2;bottom:93px;left:39%;width:110px;height:90px;background:#fff0d6;box-shadow:9px 9px 0 #b18a9e;transform:skewY(-8deg)}.mini-house:before{content:"";position:absolute;left:-12px;top:-37px;border-left:67px solid transparent;border-right:67px solid transparent;border-bottom:44px solid #e78f9e}.mini-house:after{content:"";position:absolute;bottom:0;left:40px;width:27px;height:50px;background:#a27bce}.world-copy h2{font:700 42px/1.1 'Space Grotesk';letter-spacing:-2px;margin:12px 0}.world-copy p{color:var(--muted);line-height:1.8}.checklist{list-style:none;padding:0;margin:23px 0}.checklist li{margin:13px 0;color:#5e5874;font-weight:600;font-size:14px}.checklist li:before{content:"✓";display:inline-grid;place-items:center;width:22px;height:22px;background:#e8f8ef;color:#32956a;border-radius:50%;margin-right:10px}
+.download{padding:90px 0}.download-panel{position:relative;overflow:hidden;border-radius:30px;padding:55px;background:linear-gradient(120deg,#302454,#5540a0 65%,#7b64d4);color:white;display:flex;align-items:center;justify-content:space-between;gap:35px;box-shadow:0 25px 60px #5540a03d}.download-panel:after{content:"";position:absolute;width:360px;height:360px;border:1px solid #ffffff20;border-radius:50%;right:12%;top:-190px;box-shadow:0 0 0 35px #ffffff09,0 0 0 70px #ffffff06}.download-copy{position:relative;z-index:1;max-width:600px}.download-copy .kicker{color:#d1c5ff}.download-copy h2{font:700 43px/1.1 'Space Grotesk';letter-spacing:-2px;margin:13px 0}.download-copy p{color:#d9d3ee;line-height:1.7}.download-btn{position:relative;z-index:2;white-space:nowrap;background:white;color:#49358f;padding:17px 23px;border-radius:14px;font-weight:800;box-shadow:0 10px 30px #1b143d55}.download-btn:hover{transform:translateY(-3px)}.version{font-size:12px;color:#c7bee4;margin-top:13px}.toast{position:fixed;bottom:25px;left:50%;transform:translate(-50%,20px);background:#211b3a;color:white;padding:13px 18px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:20}.toast.show{opacity:1;transform:translate(-50%,0)}
+footer{padding:30px 0;border-top:1px solid var(--line);color:#89839b;font-size:13px}.foot{display:flex;justify-content:space-between;align-items:center;gap:15px}.footlinks{display:flex;gap:20px}
+@media(max-width:800px){.hero{grid-template-columns:1fr;padding-top:40px;gap:10px}.hero-copy{text-align:center}.hero p{margin-inline:auto}.hero-actions,.micro{justify-content:center}.scene-wrap{min-height:410px}.scene{transform:scale(.9) rotateX(7deg) rotateY(-8deg)}.features{grid-template-columns:1fr 1fr}.world-grid{grid-template-columns:1fr;gap:30px}.download-panel{align-items:flex-start;flex-direction:column;padding:38px}.navlinks{display:none;position:absolute;top:72px;left:24px;right:24px;background:white;padding:20px;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);z-index:15;flex-direction:column;gap:18px}.navlinks.open{display:flex}.menu{display:block}.nav-cta{display:none}}
+@media(max-width:520px){.wrap{width:min(100% - 32px,1160px)}nav{height:70px}.brand{font-size:21px}.hero h1{font-size:49px;letter-spacing:-3px}.hero{padding-bottom:45px}.scene-wrap{min-height:340px;overflow:hidden}.scene{transform:scale(.72) rotateX(7deg) rotateY(-8deg);width:540px;max-width:none}.fc1{left:0}.fc2{right:0}.section{padding:65px 0}.features{grid-template-columns:1fr}.world-art{height:270px}.world-copy h2,.download-copy h2{font-size:35px}.download-panel{padding:30px 24px}.download-btn{white-space:normal}.foot{flex-direction:column;text-align:center}.footlinks{flex-wrap:wrap;justify-content:center}}
+</style>
+</head>
+<body>
+<header class="wrap">
+<nav>
+  <a class="brand" href="#top"><span class="brand-mark">✦</span>LifeVerse</a>
+  <div class="navlinks" id="navlinks"><a href="#features">Features</a><a href="#world">Explore world</a><a href="#download">Download</a></div>
+  <a class="nav-cta" href="#download">Get the game ↗</a>
+  <button class="menu" id="menu" aria-label="Toggle navigation">☰</button>
+</nav>
+</header>
+<main id="top">
+<section class="hero wrap">
+  <div class="hero-copy">
+    <div class="eyebrow"><span class="dot"></span> YOUR NEXT CHAPTER STARTS HERE</div>
+    <h1>Live your life.<br><span>Your way.</span></h1>
+    <p>Dream bigger, make your choices, and create a story that’s completely yours. Welcome to LifeVerse — a world full of possibilities.</p>
+    <div class="hero-actions"><a class="primary" href="#download">↓ &nbsp; Download for Android</a><a class="secondary" href="#features">Discover LifeVerse&nbsp; →</a></div>
+    <div class="micro"><span>✦ Your choices matter</span><span>◈ Endless possibilities</span></div>
+  </div>
+  <div class="scene-wrap" aria-label="Illustration of a colorful miniature 2.5D virtual town">
+    <div class="glow"></div>
+    <div class="scene">
+      <div class="platform"><div class="road"></div><div class="park"></div><div class="water"></div>
+        <div class="building b1"></div><div class="building b2"></div><div class="building b3"></div><div class="building b4"></div>
+        <div class="tree t1"></div><div class="tree t2"></div><div class="tree t3"></div><div class="tree t4"></div>
+        <div class="avatar"><div class="head"></div><div class="body"></div></div>
+      </div>
+    </div>
+    <div class="float-card fc1"><div class="bubble">🏡</div><div><strong>Your new home</strong><small>A fresh start awaits</small></div></div>
+    <div class="float-card fc2"><div class="bubble">✨</div><div><strong>Make it yours</strong><small>Write your own story</small></div></div>
+  </div>
+</section>
+<section class="section wrap" id="features">
+  <div class="section-head"><div class="kicker">A world of possibilities</div><h2>More than a game.<br>A life to create.</h2><p>Shape your journey one decision at a time. Every day brings a new chance to explore who you want to be.</p></div>
+  <div class="features">
+    <article class="feature"><div class="feature-icon">🏙️</div><h3>Explore your world</h3><p>Discover places, meet new faces, and find your own corner of the LifeVerse.</p></article>
+    <article class="feature"><div class="feature-icon">🎯</div><h3>Choose your path</h3><p>Set goals, follow your ambitions, and see where your decisions take you.</p></article>
+    <article class="feature"><div class="feature-icon">🏠</div><h3>Build your life</h3><p>Create a space that feels like yours and make every chapter memorable.</p></article>
+  </div>
+</section>
+<section class="section world" id="world"><div class="wrap world-grid">
+  <div class="world-art" aria-label="Stylized 2.5D landscape with a house, hills and sun"><div class="sun"></div><div class="hill"></div><div class="hill two"></div><div class="mini-house"></div></div>
+  <div class="world-copy"><div class="kicker">Your story, your rules</div><h2>A whole new world is waiting.</h2><p>From quiet everyday moments to big life decisions, LifeVerse is a place to experiment, explore, and make your own kind of progress.</p><ul class="checklist"><li>Make choices and shape your story</li><li>Explore a colorful world</li><li>Discover new goals and experiences</li></ul><a class="primary" href="#download">Start your journey&nbsp; →</a></div>
+</div></section>
+<section class="download wrap" id="download"><div class="download-panel">
+  <div class="download-copy"><div class="kicker">Take LifeVerse with you</div><h2>Your next chapter<br>is one tap away.</h2><p>Step into your own world right on Android. Download the preview APK directly below to install and playtest on your device.</p><div class="version">ANDROID APK · 2.22 MB · Android 7.0+ (API 24) · Preview Signed</div></div>
+  <a class="download-btn" id="downloadButton" href="./LifeVerse.apk" download="LifeVerse.apk">Get LifeVerse APK&nbsp; ↓</a>
+</div></section>
+</main>
+<footer><div class="wrap foot"><a class="brand" href="#top"><span class="brand-mark">✦</span>LifeVerse</a><span>© <span id="year"></span> LifeVerse. Your world. Your story.</span><div class="footlinks"><a href="#features">Features</a><a href="#download">Download</a><a href="mailto:hello@lifeverse.example">Contact</a></div></div></footer>
+<div class="toast" id="toast" role="status">Starting download: LifeVerse.apk (2.22 MB)…</div>
+<script>
+const APK_URL = "./LifeVerse.apk";
+const menu = document.getElementById('menu');
+const navlinks = document.getElementById('navlinks');
+menu.addEventListener('click',()=>navlinks.classList.toggle('open'));
+navlinks.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>navlinks.classList.remove('open')));
+document.getElementById('year').textContent = new Date().getFullYear();
+const downloadButton = document.getElementById('downloadButton');
+const toast = document.getElementById('toast');
+downloadButton.addEventListener('click',e=>{
+  if(APK_URL.trim()){
+    downloadButton.href=APK_URL;
+    downloadButton.setAttribute('download','LifeVerse.apk');
+    toast.classList.add('show');
+    window.setTimeout(()=>toast.classList.remove('show'),3200);
+    return;
+  }
+  e.preventDefault();toast.classList.add('show');window.setTimeout(()=>toast.classList.remove('show'),3200);
+});
+</script>
+</body>
+</html>
