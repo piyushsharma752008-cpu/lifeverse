@@ -1,6 +1,7 @@
 package com.lifeverse.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +44,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.lifeverse.R
 import com.lifeverse.core.model.CountryConfig
 import com.lifeverse.core.model.DatabaseHealthReport
 import com.lifeverse.core.model.SaveSlotSummary
@@ -93,18 +98,31 @@ fun SaveSlotsScreen(
           containerColor = MaterialTheme.colorScheme.background,
         ),
         title = {
-          Column {
-            Text(
-              text = "LIFEVERSE",
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onBackground,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.lifeverse_logo),
+              contentDescription = "LifeVerse logo",
+              modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp)),
+              contentScale = ContentScale.Crop,
             )
-            Text(
-              text = "Life, Career & Political Simulation",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column {
+              Text(
+                text = "LIFEVERSE",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+              )
+              Text(
+                text = "Life, Career & Political Simulation",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
         },
         actions = {

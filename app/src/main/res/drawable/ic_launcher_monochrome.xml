@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold geometric L monogram -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,30 L40,30 L40,62 L58,62 L55,70 L30,70 Z" />
+    <!-- Bold V monogram -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,38 L55,38 L61,55 L67,38 L77,38 L65,70 L57,70 Z" />
+    <!-- Orbital arc accent -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,64 C38,73 68,61 81,42 C82.5,40 84.5,41 83.2,43.5 C70,65 37,77 25,66.5 Z" />
+    <!-- Four-point LifeVerse star sparkle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M78,24 L80,30 L86,32 L80,34 L78,40 L76,34 L70,32 L76,30 Z" />
+</vector>
