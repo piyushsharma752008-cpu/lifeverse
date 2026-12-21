@@ -125,6 +125,16 @@ class DefaultEventRepository internal constructor(
     cond.minIntelligence?.let { if (traits.intelligence < it) return false }
     cond.minCharisma?.let { if (traits.charisma < it) return false }
     cond.minRiskTolerance?.let { if (traits.riskTolerance < it) return false }
+    cond.requiresPrison?.let { if (it != context.isIncarcerated) return false }
+    cond.minFame?.let { if (context.fameLevel < it) return false }
+    cond.minCriminalRank?.let { if (context.criminalRank < it) return false }
+    cond.minGeneration?.let { if (context.generationNumber < it) return false }
+    if (cond.requiredStoryFlags.isNotEmpty() && !context.storyFlags.containsAll(cond.requiredStoryFlags)) {
+      return false
+    }
+    if (cond.excludedStoryFlags.isNotEmpty() && cond.excludedStoryFlags.any { it in context.storyFlags }) {
+      return false
+    }
 
     return true
   }

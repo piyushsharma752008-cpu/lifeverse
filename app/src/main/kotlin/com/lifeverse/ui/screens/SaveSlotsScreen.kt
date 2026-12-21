@@ -64,6 +64,7 @@ import com.lifeverse.ui.components.SectionHeader
 import com.lifeverse.ui.preview.PreviewData
 import com.lifeverse.ui.theme.LIFEVERSETheme
 import com.lifeverse.ui.theme.lifeverseColors
+import com.lifeverse.update.AppUpdateState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,12 +76,17 @@ fun SaveSlotsScreen(
   errorMessage: String?,
   statusMessage: String?,
   healthReportBanner: DatabaseHealthReport?,
+  appUpdateState: AppUpdateState = AppUpdateState.Idle,
+  appVersionName: String = "0.5.0",
   onCreateNewLife: () -> Unit,
   onLoadSlot: (String) -> Unit,
   onRestoreBackup: (String) -> Unit,
   onDeleteSlot: (String) -> Unit,
   onRefresh: () -> Unit,
   onCycleThemeMode: () -> Unit,
+  onCheckForUpdate: () -> Unit = {},
+  onDownloadUpdate: () -> Unit = {},
+  onDismissUpdate: () -> Unit = {},
   onDismissError: () -> Unit,
   onDismissStatus: () -> Unit,
   onDismissHealthReport: () -> Unit,
@@ -118,7 +124,7 @@ fun SaveSlotsScreen(
                 color = MaterialTheme.colorScheme.onBackground,
               )
               Text(
-                text = "Life, Career & Political Simulation",
+                text = "\uD83C\uDF0D Life \u2022 Career \u2022 Politics \u2022 v$appVersionName",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -134,9 +140,9 @@ fun SaveSlotsScreen(
           ) {
             Text(
               text = when (themeMode) {
-                ThemeMode.SYSTEM -> "Auto"
-                ThemeMode.LIGHT -> "Light"
-                ThemeMode.DARK -> "Dark"
+                ThemeMode.SYSTEM -> "\uD83C\uDF17 Auto"
+                ThemeMode.LIGHT -> "\u2600\uFE0F Light"
+                ThemeMode.DARK -> "\uD83C\uDF19 Dark"
               },
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
               style = MaterialTheme.typography.labelSmall,
@@ -179,6 +185,15 @@ fun SaveSlotsScreen(
         }
 
         item {
+          AppUpdateBannerCard(
+            updateState = appUpdateState,
+            onCheckForUpdate = onCheckForUpdate,
+            onDownloadOrInstall = onDownloadUpdate,
+            onDismiss = onDismissUpdate,
+          )
+        }
+
+        item {
           HeroCreateLifeCard(
             saveCount = slots.size,
             onCreateNewLife = onCreateNewLife,
@@ -187,7 +202,7 @@ fun SaveSlotsScreen(
 
         item {
           SectionHeader(
-            title = "Saved Lives",
+            title = "\uD83D\uDCBE Saved Lives",
             trailing = "${slots.size} ${if (slots.size == 1) "slot" else "slots"}",
           )
         }
@@ -211,7 +226,7 @@ fun SaveSlotsScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                  text = "Tap Create New Life above to start a deterministic life across India, the US, or the UK.",
+                  text = "\u2728 Tap Create New Life to start.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -301,19 +316,19 @@ private fun HeroCreateLifeCard(
     borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
   ) {
     Text(
-      text = "CRAFT YOUR STORY",
+      text = "\u2728 OPEN WORLD LIFE SIM",
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.primary,
     )
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-      text = if (saveCount == 0) "Begin your first life" else "Start another timeline",
+      text = if (saveCount == 0) "Begin your story \uD83C\uDF31" else "Start another life \uD83C\uDF31",
       style = MaterialTheme.typography.headlineSmall,
       color = MaterialTheme.colorScheme.onSurface,
     )
     Spacer(modifier = Modifier.height(4.dp))
     Text(
-      text = "Choose your nation, household, personality traits, and seed. Every decision persists offline in SQLite.",
+      text = "\uD83D\uDD12 Offline SQLite \u2022 Forge any path from birth",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -325,9 +340,7 @@ private fun HeroCreateLifeCard(
         .height(48.dp),
       shape = RoundedCornerShape(14.dp),
     ) {
-      Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(modifier = Modifier.width(8.dp))
-      Text("Create New Life", style = MaterialTheme.typography.labelLarge)
+      Text("\u2728 Create New Life", style = MaterialTheme.typography.labelLarge)
     }
   }
 }
@@ -395,19 +408,19 @@ private fun SaveSlotCard(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       StatusMiniChip(
-        label = if (slot.isAlive) "Alive" else "Deceased",
+        label = if (slot.isAlive) "\u2764\uFE0F Alive" else "\uD83D\uDD4A\uFE0F Deceased",
         tint = if (slot.isAlive) semantic.health else MaterialTheme.colorScheme.onSurfaceVariant,
       )
       StatusMiniChip(
-        label = "Schema v${slot.schemaVersion}",
+        label = "\uD83D\uDCBE v${slot.schemaVersion}",
         tint = MaterialTheme.colorScheme.primary,
       )
       StatusMiniChip(
-        label = if (slot.hasBackup) "Backup Ready" else "No Backup",
+        label = if (slot.hasBackup) "\uD83D\uDEE1\uFE0F Backup" else "No Backup",
         tint = if (slot.hasBackup) semantic.wealth else MaterialTheme.colorScheme.onSurfaceVariant,
       )
       StatusMiniChip(
-        label = if (slot.isHealthy) "Healthy" else "Warning",
+        label = if (slot.isHealthy) "\uD83D\uDC9A Healthy" else "\u26A0\uFE0F Risk",
         tint = if (slot.isHealthy) semantic.health else semantic.stress,
       )
     }
@@ -424,9 +437,7 @@ private fun SaveSlotCard(
         modifier = Modifier.weight(1f),
         shape = RoundedCornerShape(12.dp),
       ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Load Life")
+        Text("\u25B6\uFE0F Load")
       }
 
       if (slot.hasBackup) {
@@ -435,7 +446,7 @@ private fun SaveSlotCard(
           enabled = !isBusy,
           shape = RoundedCornerShape(12.dp),
         ) {
-          Text("Restore")
+          Text("\u267B\uFE0F Restore")
         }
       }
 
@@ -489,6 +500,104 @@ private fun formatFallbackWealth(symbol: String, amount: Long): String {
     else -> abs.toString()
   }
   return if (negative) "-$symbol$raw" else "$symbol$raw"
+}
+
+@Composable
+private fun AppUpdateBannerCard(
+  updateState: AppUpdateState,
+  onCheckForUpdate: () -> Unit,
+  onDownloadOrInstall: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  when (updateState) {
+    AppUpdateState.Idle -> Unit
+    AppUpdateState.Checking -> {
+      SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Text("\uD83D\uDD04 Checking for updates...", style = MaterialTheme.typography.labelMedium)
+      }
+    }
+    is AppUpdateState.UpToDate -> Unit
+    is AppUpdateState.UpdateAvailable -> {
+      SectionCard(
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "\uD83D\uDE80 Update Ready: v${updateState.manifest.versionName}",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+            )
+            if (updateState.manifest.releaseNotes.isNotBlank()) {
+              Text(
+                text = updateState.manifest.releaseNotes,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          Button(onClick = onDownloadOrInstall, shape = RoundedCornerShape(10.dp)) {
+            Text("\u2B07\uFE0F Update")
+          }
+        }
+      }
+    }
+    is AppUpdateState.Downloading -> {
+      SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Text(
+          text = "\u2B07\uFE0F Downloading v${updateState.manifest.versionName}... ${updateState.progressPct}%",
+          style = MaterialTheme.typography.labelMedium,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        LinearProgressIndicator(
+          progress = { updateState.progressPct / 100f },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    }
+    is AppUpdateState.ReadyToInstall -> {
+      SectionCard(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "\u2705 v${updateState.manifest.versionName} ready to install",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+          )
+          Button(onClick = onDownloadOrInstall, shape = RoundedCornerShape(10.dp)) {
+            Text("\uD83D\uDCE6 Install")
+          }
+        }
+      }
+    }
+    is AppUpdateState.Error -> {
+      SectionCard(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "\u26A0\uFE0F ${updateState.message}",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+          )
+          TextButton(onClick = onDismiss) { Text("OK") }
+        }
+      }
+    }
+  }
 }
 
 @Preview(showBackground = true, showSystemUi = true)

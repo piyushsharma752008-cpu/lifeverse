@@ -161,6 +161,9 @@ data class PropertyRecord(
   val monthlyRentIncome: Long,
   val conditionPct: Int,
   val purchasedYear: Int,
+  val interiorStyle: PropertyInteriorStyle = PropertyInteriorStyle.BASIC,
+  val isPrimaryResidence: Boolean = false,
+  val lifestylePrestige: Int = 0,
 )
 
 @Serializable

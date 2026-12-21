@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.lifeverse.core.model.ActivityDefinition
 import com.lifeverse.core.model.ExamDefinition
 import com.lifeverse.core.model.ExamRecord
+import com.lifeverse.core.model.PendingInterviewSession
+import com.lifeverse.core.model.SchoolClubType
 import com.lifeverse.ui.CareerSubTab
 import com.lifeverse.ui.ExamResultModalState
 import com.lifeverse.ui.components.StatProgressBar
@@ -58,6 +60,13 @@ data class CareerCallbacks(
   val onStudyForExam: (String, Boolean) -> Unit,
   val onOpenExamQuiz: (ExamDefinition) -> Unit,
   val onRelocateToCountry: (String, String) -> Unit,
+  val onStartJobInterview: (String) -> Unit = onApplyForProfession,
+  val onPerformSpecialtyWorkAction: () -> Unit = {},
+  val onInteractWorkplace: (Boolean) -> Unit = {},
+  val onRunPerformanceReview: () -> Unit = {},
+  val onJoinSchoolClub: (SchoolClubType) -> Unit = {},
+  val onCompeteInSchoolClub: (SchoolClubType) -> Unit = {},
+  val onMeetSchoolPeerOrMentor: (Boolean) -> Unit = {},
 )
 
 /**
@@ -387,5 +396,63 @@ fun ExamResultModal(
         Text("Done")
       }
     },
+  )
+}
+
+/** Interactive 3-question hiring interview modal for applying to eligible professions. */
+@Composable
+fun JobInterviewDialog(
+  session: PendingInterviewSession,
+  isBusy: Boolean,
+  onSelectOption: (Int) -> Unit,
+) {
+  val question = session.questions.getOrNull(session.currentIndex) ?: return
+  val progress = (session.currentIndex + 1).toFloat() / session.questions.size.coerceAtLeast(1).toFloat()
+  AlertDialog(
+    onDismissRequest = { /* Complete the interview questions sequentially. */ },
+    title = {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        StatusBadgePill(
+          text = "Job Interview • Q${session.currentIndex + 1}/${session.questions.size}",
+          accentColor = MaterialTheme.colorScheme.primary,
+        )
+        Text(text = session.professionTitle, style = MaterialTheme.typography.titleLarge)
+        Text(
+          text = session.employerName,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        Text(
+          text = question.prompt,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.Medium,
+        )
+        if (question.statHint.isNotBlank()) {
+          Text(
+            text = question.statHint,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          question.options.forEachIndexed { idx, opt ->
+            OutlinedButton(
+              onClick = { onSelectOption(idx) },
+              enabled = !isBusy,
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text(text = opt, modifier = Modifier.fillMaxWidth())
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {},
   )
 }

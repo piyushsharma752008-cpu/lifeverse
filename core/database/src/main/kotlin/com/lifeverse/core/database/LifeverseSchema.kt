@@ -4,7 +4,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 const val MASTER_SCHEMA_VERSION = 1
-const val SLOT_SCHEMA_VERSION = 3
+const val SLOT_SCHEMA_VERSION = 4
 
 /**
  * Defines normalized SQLite DDL for both the master save-slot index database and each per-slot
@@ -88,7 +88,11 @@ object LifeverseSchema {
       marital_status TEXT NOT NULL,
       life_goal TEXT NOT NULL,
       personality_summary TEXT NOT NULL,
-      last_life_update TEXT NOT NULL
+      last_life_update TEXT NOT NULL,
+      temperament TEXT NOT NULL DEFAULT 'Balanced',
+      ambition_score INTEGER NOT NULL DEFAULT 55,
+      memories_summary TEXT NOT NULL DEFAULT '',
+      school_origin INTEGER NOT NULL DEFAULT 0
     )
     """.trimIndent(),
     "CREATE INDEX IF NOT EXISTS idx_npc_details_country ON npc_details(country_id, is_alive)",
@@ -449,7 +453,10 @@ object LifeverseSchema {
       monthly_payment INTEGER NOT NULL,
       monthly_rent_income INTEGER NOT NULL,
       condition_pct INTEGER NOT NULL,
-      purchased_year INTEGER NOT NULL
+      purchased_year INTEGER NOT NULL,
+      interior_style TEXT NOT NULL DEFAULT 'BASIC',
+      is_primary_residence INTEGER NOT NULL DEFAULT 0,
+      lifestyle_prestige INTEGER NOT NULL DEFAULT 0
     )
     """.trimIndent(),
     "CREATE INDEX IF NOT EXISTS idx_properties_owner ON properties(owner_char_id)",
@@ -555,7 +562,7 @@ object LifeverseSchema {
       value TEXT NOT NULL
     )
     """.trimIndent(),
-  ) + v2TableDdlStatements + Stage4PoliticalEconomyPersistence.v3TableDdlStatements
+  ) + v2TableDdlStatements + Stage4PoliticalEconomyPersistence.v3TableDdlStatements + Stage6ExpansionPersistence.v4TableDdlStatements
 
   /** Ensures the master index database has all required tables at [MASTER_SCHEMA_VERSION]. */
   fun ensureMasterSchema(conn: SQLiteConnection) {
@@ -624,6 +631,7 @@ fun migrateSlotDatabase(conn: SQLiteConnection, fromVersion: Int, toVersion: Int
         when (version) {
           2 -> migrateSlotV1ToV2(conn)
           3 -> migrateSlotV2ToV3(conn)
+          4 -> migrateSlotV3ToV4(conn)
           else -> Unit
         }
       }
@@ -676,6 +684,29 @@ private fun migrateSlotV2ToV3(conn: SQLiteConnection) {
     }
   }
   Stage4PoliticalEconomyPersistence.v3TableDdlStatements.forEach { ddl ->
+    conn.execSQL(ddl)
+  }
+}
+
+private fun migrateSlotV3ToV4(conn: SQLiteConnection) {
+  val propertyAlters = listOf(
+    "interior_style" to "ALTER TABLE properties ADD COLUMN interior_style TEXT NOT NULL DEFAULT 'BASIC'",
+    "is_primary_residence" to "ALTER TABLE properties ADD COLUMN is_primary_residence INTEGER NOT NULL DEFAULT 0",
+    "lifestyle_prestige" to "ALTER TABLE properties ADD COLUMN lifestyle_prestige INTEGER NOT NULL DEFAULT 0",
+  )
+  propertyAlters.forEach { (col, sql) ->
+    if (!conn.columnExists("properties", col)) conn.execSQL(sql)
+  }
+  val npcAlters = listOf(
+    "temperament" to "ALTER TABLE npc_details ADD COLUMN temperament TEXT NOT NULL DEFAULT 'Balanced'",
+    "ambition_score" to "ALTER TABLE npc_details ADD COLUMN ambition_score INTEGER NOT NULL DEFAULT 55",
+    "memories_summary" to "ALTER TABLE npc_details ADD COLUMN memories_summary TEXT NOT NULL DEFAULT ''",
+    "school_origin" to "ALTER TABLE npc_details ADD COLUMN school_origin INTEGER NOT NULL DEFAULT 0",
+  )
+  npcAlters.forEach { (col, sql) ->
+    if (!conn.columnExists("npc_details", col)) conn.execSQL(sql)
+  }
+  Stage6ExpansionPersistence.v4TableDdlStatements.forEach { ddl ->
     conn.execSQL(ddl)
   }
 }

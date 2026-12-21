@@ -20,7 +20,9 @@ import com.lifeverse.ui.screens.CharacterCreationScreen
 import com.lifeverse.ui.screens.MainShellScreen
 import com.lifeverse.ui.screens.SaveSlotsScreen
 import com.lifeverse.ui.screens.more.BusinessCallbacks
+import com.lifeverse.ui.screens.more.CrimePrisonCallbacks
 import com.lifeverse.ui.screens.more.FinancePropertyCallbacks
+import com.lifeverse.ui.screens.more.LifestyleFameCallbacks
 import com.lifeverse.ui.screens.more.MoreModuleCallbacks
 import com.lifeverse.ui.screens.more.RelationshipCallbacks
 import com.lifeverse.ui.screens.more.WorldSocialCallbacks
@@ -82,6 +84,8 @@ fun MainNavigation(
             errorMessage = uiState.errorMessage,
             statusMessage = uiState.statusMessage,
             healthReportBanner = uiState.healthReportBanner,
+            appUpdateState = uiState.appUpdateState,
+            appVersionName = uiState.appVersionName,
             onCreateNewLife = viewModel::openCharacterCreator,
             onLoadSlot = viewModel::loadSaveSlot,
             onRestoreBackup = viewModel::restoreBackup,
@@ -95,6 +99,9 @@ fun MainNavigation(
               }
               viewModel.setThemeMode(next)
             },
+            onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
+            onDownloadUpdate = viewModel::downloadAndInstallUpdate,
+            onDismissUpdate = viewModel::dismissAppUpdateBanner,
             onDismissError = viewModel::dismissError,
             onDismissStatus = viewModel::dismissStatus,
             onDismissHealthReport = viewModel::dismissHealthReport,
@@ -128,9 +135,6 @@ fun MainNavigation(
             onTraitChange = viewModel::updateCreatorTrait,
             onRandomizeTraits = viewModel::randomizeCreatorTraits,
             onResetTraitsBalanced = viewModel::resetCreatorTraitsBalanced,
-            onSelectScenario = { scenario ->
-              viewModel.updateCreator { it.copy(scenario = scenario) }
-            },
             onSelectDifficulty = { diff ->
               viewModel.updateCreator { it.copy(difficulty = diff) }
             },
@@ -164,6 +168,13 @@ fun MainNavigation(
               onStudyForExam = viewModel::studyForExam,
               onOpenExamQuiz = viewModel::openExamQuiz,
               onRelocateToCountry = viewModel::relocateToCountry,
+              onStartJobInterview = viewModel::startJobInterview,
+              onPerformSpecialtyWorkAction = viewModel::performSpecialtyWorkAction,
+              onInteractWorkplace = viewModel::interactWorkplace,
+              onRunPerformanceReview = viewModel::runPerformanceReview,
+              onJoinSchoolClub = viewModel::joinSchoolClub,
+              onCompeteInSchoolClub = viewModel::competeInSchoolClub,
+              onMeetSchoolPeerOrMentor = viewModel::meetSchoolPeerOrMentor,
             )
           }
           val moreCallbacks = remember(viewModel) {
@@ -177,6 +188,7 @@ fun MainNavigation(
                 onTogglePropertyRental = viewModel::togglePropertyRental,
                 onRenovateProperty = viewModel::renovateProperty,
                 onSellProperty = viewModel::sellProperty,
+                onCustomizePropertyInterior = viewModel::customizePropertyInterior,
               ),
               business = BusinessCallbacks(
                 onFoundBusiness = viewModel::foundBusiness,
@@ -193,11 +205,35 @@ fun MainNavigation(
               relationships = RelationshipCallbacks(
                 onInteractWithNpc = viewModel::interactWithNpc,
                 onMeetNewPerson = viewModel::meetNewPerson,
+                onSetWillStrategy = viewModel::setWillStrategy,
+                onResolveFamilySecret = viewModel::resolveFamilySecret,
               ),
               worldSocial = WorldSocialCallbacks(
                 onRelocateToCountry = viewModel::relocateToCountry,
                 onOpenExamsAndVisas = { viewModel.selectCareerTab(CareerSubTab.EXAMS) },
                 onPublishSocialPost = viewModel::publishSocialPost,
+              ),
+              crimePrison = CrimePrisonCallbacks(
+                onJoinCriminalSyndicate = viewModel::joinCriminalSyndicate,
+                onCommitCrime = viewModel::commitCrime,
+                onHireDefenseAndBail = viewModel::hireDefenseAndBail,
+                onResolveTrial = viewModel::resolveTrial,
+                onAssignPrisonJob = viewModel::assignPrisonJob,
+                onCompletePrisonProgram = viewModel::completePrisonProgram,
+                onInteractWithInmate = viewModel::interactWithPrisonInmate,
+                onRequestPrisonFamilyVisit = viewModel::requestPrisonFamilyVisit,
+                onPetitionParoleOrAppeal = viewModel::petitionParoleOrAppeal,
+                onExpungeCriminalRecord = viewModel::expungeCriminalRecord,
+              ),
+              lifestyleFame = LifestyleFameCallbacks(
+                onBuyVehicle = viewModel::buyVehicle,
+                onSellVehicle = viewModel::sellVehicle,
+                onServiceOrDriveVehicle = viewModel::serviceOrDriveVehicle,
+                onBuyLuxuryAsset = viewModel::buyLuxuryAsset,
+                onSellLuxuryAsset = viewModel::sellLuxuryAsset,
+                onGoViralOrInterview = viewModel::goViralOrInterview,
+                onSignBrandDeal = viewModel::signBrandDeal,
+                onResolveFameControversy = viewModel::resolveFameControversy,
               ),
             )
           }
@@ -254,6 +290,8 @@ fun MainNavigation(
             onDismissExamResult = viewModel::dismissExamResult,
             onStartNewLife = viewModel::openCharacterCreator,
             onBackToSlots = viewModel::backToSaveSlots,
+            onContinueAsChild = viewModel::continueAsSuccessor,
+            onAnswerInterview = viewModel::answerJobInterviewQuestion,
             onThemeModeChange = viewModel::setThemeMode,
             onSaveNow = viewModel::saveNow,
             onRunIntegrityCheck = {
@@ -262,6 +300,8 @@ fun MainNavigation(
             onRestoreBackup = {
               viewModel.restoreBackup(activeGame.snapshot.world.saveSlotId)
             },
+            onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
+            onDownloadUpdate = viewModel::downloadAndInstallUpdate,
             onDismissError = viewModel::dismissError,
             onDismissStatus = viewModel::dismissStatus,
             onDismissHealthReport = viewModel::dismissHealthReport,

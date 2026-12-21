@@ -27,7 +27,8 @@ internal object EventBank {
       careerDepthEvents() +
       businessEntrepreneurEvents() +
       relationshipAndFamilyEvents() +
-      stage5WorldAndAustraliaEvents()
+      stage5WorldAndAustraliaEvents() +
+      ExpansionEventsBank.allEvents
   }
 
   private fun infancyEvents(): List<EventDefinition> = listOf(

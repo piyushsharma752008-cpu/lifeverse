@@ -278,11 +278,23 @@ class RelationshipAndNpcEngine {
             lastLifeUpdate = lifeUpdate,
           )
 
-          val closenessDrift = rng.nextInt(-1, 2)
+          val isIncarcerated = snapshot.prisonState.isIncarcerated
+          val prisonClosenessPenalty = if (isIncarcerated && rel.relationType in setOf(RelationshipType.SPOUSE, RelationshipType.PARTNER, RelationshipType.CHILD, RelationshipType.FRIEND)) {
+            -rng.nextInt(3, 7)
+          } else {
+            0
+          }
+          val prisonDramaBump = if (isIncarcerated && rel.relationType in setOf(RelationshipType.SPOUSE, RelationshipType.PARTNER)) 5 else 0
+          val closenessDrift = rng.nextInt(-1, 2) + prisonClosenessPenalty
+          val updatedCloseness = (rel.closeness + closenessDrift).coerceIn(0, 100)
+          val updatedRomance = if (isIncarcerated && rel.romance > 0) (rel.romance - 6).coerceIn(0, 100) else rel.romance
+
           rel.copy(
             targetAge = nextAge,
             targetOccupation = nextOccupation,
-            closeness = (rel.closeness + closenessDrift).coerceIn(0, 100),
+            closeness = updatedCloseness,
+            romance = updatedRomance,
+            drama = (rel.drama + prisonDramaBump).coerceIn(0, 100),
           )
         }
       }
@@ -641,11 +653,135 @@ class RelationshipAndNpcEngine {
           "Had an open conversation that eased tensions with ${rel.targetName}."
         }
       }
+      NpcInteractionType.FIRST_DATE -> {
+        if (age < 16) return EngineActionResult(snapshot, null, "Must be 16+ to go on a first date.", success = false)
+        if (rel.relationType != RelationshipType.FRIEND && rel.relationType != RelationshipType.COLLEAGUE) {
+          return EngineActionResult(snapshot, null, "First Date applies to friends or colleagues you want to court.", success = false)
+        }
+        cost = (55.0 * exchange).roundToLong().coerceAtLeast(15L)
+        if (player.cash < cost) {
+          return EngineActionResult(snapshot, null, "Need ${country.currency.formatExact(cost)} for a memorable first date.", success = false)
+        }
+        val sparkChance = (0.45 + player.traits.charisma / 220.0 + snapshot.fameProfile.fameScore / 260.0).coerceIn(0.40, 0.94)
+        val clicked = rng.chance(sparkChance)
+        val nextType = if (clicked) RelationshipType.PARTNER else rel.relationType
+        updatedRel = rel.copy(
+          relationType = nextType,
+          closeness = (rel.closeness + if (clicked) 12 else 5).coerceIn(0, 100),
+          romance = (rel.romance + if (clicked) 22 else 8).coerceIn(0, 100),
+          trust = (rel.trust + 4).coerceIn(0, 100),
+          isActive = true,
+        )
+        updatedDetail = detail.copy(
+          maritalStatus = if (clicked && detail.maritalStatus == MaritalStatus.SINGLE) MaritalStatus.DATING else detail.maritalStatus,
+          memoriesSummary = "${date.year}: First date (${if (clicked) "instant chemistry" else "friendly evening"})",
+        )
+        updatedPlayer = player.copy(
+          cash = player.cash - cost,
+          happiness = (player.happiness + if (clicked) 8 else 3).coerceIn(0, 100),
+          maritalStatus = if (clicked && player.maritalStatus == MaritalStatus.SINGLE) MaritalStatus.DATING else player.maritalStatus,
+        )
+        isMajor = clicked
+        title = if (clicked) "Romantic Spark on First Date!" else "First Date with ${rel.targetName}"
+        description = if (clicked) {
+          "Went on a magical first date with ${rel.targetName} — you are officially dating!"
+        } else {
+          "Had a pleasant coffee date with ${rel.targetName}; chemistry is still warming up."
+        }
+      }
+      NpcInteractionType.ANNIVERSARY_CELEBRATION -> {
+        if (rel.relationType != RelationshipType.PARTNER && rel.relationType != RelationshipType.SPOUSE) {
+          return EngineActionResult(snapshot, null, "Celebrate anniversaries with a partner or spouse.", success = false)
+        }
+        cost = (120.0 * exchange).roundToLong().coerceAtLeast(30L)
+        if (player.cash < cost) {
+          return EngineActionResult(snapshot, null, "Need ${country.currency.formatExact(cost)} for an anniversary celebration.", success = false)
+        }
+        updatedRel = rel.copy(
+          closeness = (rel.closeness + 10).coerceIn(0, 100),
+          romance = (rel.romance + 12).coerceIn(0, 100),
+          trust = (rel.trust + 8).coerceIn(0, 100),
+          drama = (rel.drama - 6).coerceIn(0, 100),
+        )
+        updatedDetail = detail.copy(memoriesSummary = "${date.year}: Celebrated unforgettable anniversary")
+        updatedPlayer = player.copy(
+          cash = player.cash - cost,
+          happiness = (player.happiness + 8).coerceIn(0, 100),
+          stress = (player.stress - 5).coerceIn(0, 100),
+        )
+        isMajor = true
+        title = "Anniversary with ${rel.targetName}"
+        description = "Celebrated your relationship milestones with ${rel.targetName}, deepening romance and trust."
+      }
+      NpcInteractionType.COUPLES_THERAPY -> {
+        if (rel.relationType != RelationshipType.PARTNER && rel.relationType != RelationshipType.SPOUSE) {
+          return EngineActionResult(snapshot, null, "Couples therapy applies to partners or spouses.", success = false)
+        }
+        cost = (180.0 * exchange).roundToLong().coerceAtLeast(45L)
+        if (player.cash < cost) {
+          return EngineActionResult(snapshot, null, "Need ${country.currency.formatExact(cost)} for counseling sessions.", success = false)
+        }
+        updatedRel = rel.copy(
+          drama = (rel.drama - 24).coerceIn(0, 100),
+          trust = (rel.trust + 10).coerceIn(0, 100),
+          closeness = (rel.closeness + 8).coerceIn(0, 100),
+          romance = (rel.romance + 5).coerceIn(0, 100),
+        )
+        updatedDetail = detail.copy(memoriesSummary = "${date.year}: Worked through challenges in couples therapy")
+        updatedPlayer = player.copy(
+          cash = player.cash - cost,
+          happiness = (player.happiness + 6).coerceIn(0, 100),
+          stress = (player.stress - 6).coerceIn(0, 100),
+        )
+        title = "Couples Counseling with ${rel.targetName}"
+        description = "Opened honest communication channels with ${rel.targetName} and repaired trust."
+      }
+      NpcInteractionType.FAMILY_CELEBRATION -> {
+        cost = (150.0 * exchange).roundToLong().coerceAtLeast(35L)
+        if (player.cash < cost) {
+          return EngineActionResult(snapshot, null, "Need ${country.currency.formatExact(cost)} to host a family celebration.", success = false)
+        }
+        updatedRel = rel.copy(closeness = (rel.closeness + 8).coerceIn(0, 100), drama = (rel.drama - 6).coerceIn(0, 100))
+        updatedDetail = detail.copy(memoriesSummary = "${date.year}: Joined family milestone celebration")
+        updatedPlayer = player.copy(
+          cash = player.cash - cost,
+          happiness = (player.happiness + 7).coerceIn(0, 100),
+          karma = (player.karma + 3).coerceIn(0, 100),
+        )
+        isMajor = true
+        title = "Family Birthday & Milestone Celebration"
+        description = "Hosted a joyful family gathering centered around ${rel.targetName}, lifting spirits across the household."
+      }
+      NpcInteractionType.RESOLVE_DISPUTE -> {
+        updatedRel = rel.copy(
+          drama = (rel.drama - 22).coerceIn(0, 100),
+          trust = (rel.trust + 8).coerceIn(0, 100),
+          closeness = (rel.closeness + 5).coerceIn(0, 100),
+          isActive = true,
+        )
+        updatedDetail = detail.copy(memoriesSummary = "${date.year}: Settled family/personal dispute")
+        updatedPlayer = player.copy(
+          happiness = (player.happiness + 4).coerceIn(0, 100),
+          stress = (player.stress - 6).coerceIn(0, 100),
+          karma = (player.karma + 3).coerceIn(0, 100),
+        )
+        title = "Dispute Resolved with ${rel.targetName}"
+        description = "Mediated long-standing friction with ${rel.targetName}, clearing future resentment."
+      }
       NpcInteractionType.BREAK_UP -> {
         if (rel.relationType != RelationshipType.PARTNER && rel.relationType != RelationshipType.SPOUSE) {
           return EngineActionResult(snapshot, null, "Can only break up or divorce from a Partner or Spouse.", success = false)
         }
         val wasSpouse = rel.relationType == RelationshipType.SPOUSE
+        val divorceSettlement = if (wasSpouse) {
+          val assetBase = (player.cash + player.savings).coerceAtLeast(0L)
+          (assetBase * 0.25).roundToLong().coerceAtLeast(0L)
+        } else {
+          0L
+        }
+        val cashDeduct = minOf(player.cash, divorceSettlement)
+        val remainingSettlement = divorceSettlement - cashDeduct
+        val savingsDeduct = minOf(player.savings, remainingSettlement)
         updatedRel = rel.copy(
           isActive = false,
           romance = 0,
@@ -654,8 +790,11 @@ class RelationshipAndNpcEngine {
         updatedDetail = detail.copy(
           maritalStatus = if (wasSpouse) MaritalStatus.DIVORCED else MaritalStatus.SINGLE,
           lastLifeUpdate = if (wasSpouse) "Divorced in ${date.year}" else "Separated in ${date.year}",
+          memoriesSummary = if (wasSpouse) "${date.year}: Finalized divorce (${country.currency.format(divorceSettlement)} settlement)" else "${date.year}: Ended dating relationship",
         )
         updatedPlayer = player.copy(
+          cash = player.cash - cashDeduct,
+          savings = player.savings - savingsDeduct,
           maritalStatus = if (wasSpouse) MaritalStatus.DIVORCED else MaritalStatus.SINGLE,
           happiness = (player.happiness - 10).coerceIn(0, 100),
           stress = (player.stress + 10).coerceIn(0, 100),
@@ -663,7 +802,8 @@ class RelationshipAndNpcEngine {
         isMajor = wasSpouse
         title = if (wasSpouse) "Divorced ${rel.targetName}" else "Broke Up with ${rel.targetName}"
         description = if (wasSpouse) {
-          "Finalized divorce proceedings with ${rel.targetName}."
+          val settleNote = if (divorceSettlement > 0L) " Marital asset split transferred ${country.currency.format(divorceSettlement)}." else ""
+          "Finalized divorce proceedings with ${rel.targetName}.$settleNote"
         } else {
           "Parted ways amicably with ${rel.targetName}."
         }

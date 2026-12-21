@@ -9,6 +9,7 @@ import com.lifeverse.core.engine.CivicPoliticalAction
 import com.lifeverse.core.engine.EducationProgramOption
 import com.lifeverse.core.engine.EngineActionResult
 import com.lifeverse.core.engine.ExamAttemptResult
+import com.lifeverse.core.engine.LifestyleAndFameEngine
 import com.lifeverse.core.engine.LocalizedPropertyListing
 import com.lifeverse.core.engine.NpcInteractionType
 import com.lifeverse.core.engine.ProfessionEligibility
@@ -21,7 +22,9 @@ import com.lifeverse.core.model.BusinessSector
 import com.lifeverse.core.model.CharacterCreationRequest
 import com.lifeverse.core.model.CountryConfig
 import com.lifeverse.core.model.CountryRepository
+import com.lifeverse.core.model.CrimeActionDefinition
 import com.lifeverse.core.model.DatabaseHealthReport
+import com.lifeverse.core.model.DefenseCounselTier
 import com.lifeverse.core.model.Difficulty
 import com.lifeverse.core.model.ExamCatalog
 import com.lifeverse.core.model.ExamDefinition
@@ -30,20 +33,31 @@ import com.lifeverse.core.model.Gender
 import com.lifeverse.core.model.IndustrialProgramFocus
 import com.lifeverse.core.model.InvestmentOption
 import com.lifeverse.core.model.LifeEventRecord
+import com.lifeverse.core.model.LifePathType
 import com.lifeverse.core.model.OwnershipTransitionType
 import com.lifeverse.core.model.PersonalityTraits
+import com.lifeverse.core.model.PrisonJobType
+import com.lifeverse.core.model.PrisonProgramType
 import com.lifeverse.core.model.ProfessionCatalog
+import com.lifeverse.core.model.PropertyInteriorStyle
 import com.lifeverse.core.model.PublicEnterpriseSector
 import com.lifeverse.core.model.PublicOwnershipStructure
 import com.lifeverse.core.model.PublicServiceCategory
 import com.lifeverse.core.model.RelationshipType
 import com.lifeverse.core.model.SaveRepository
 import com.lifeverse.core.model.SaveSlotSummary
+import com.lifeverse.core.model.SchoolClubType
 import com.lifeverse.core.model.SimDate
 import com.lifeverse.core.model.StartingScenario
 import com.lifeverse.core.model.SubsidyCategory
+import com.lifeverse.core.model.SuccessorCandidate
+import com.lifeverse.core.model.WillStrategy
+import com.lifeverse.BuildConfig
 import com.lifeverse.di.ThemeMode
 import com.lifeverse.di.ThemePreferenceStore
+import com.lifeverse.update.AppUpdateManager
+import com.lifeverse.update.AppUpdateState
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,47 +71,49 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /** Bottom navigation tabs in the active portrait game shell. */
-enum class MainTab(val label: String) {
-  LIFE("Life"),
-  PROFILE("Profile"),
-  CAREER("Career"),
-  POLITICS("Politics"),
-  MORE("More"),
+enum class MainTab(val label: String, val emoji: String) {
+  LIFE("Life", "\uD83C\uDF31"),
+  PROFILE("Profile", "\uD83E\uDEAA"),
+  CAREER("Career", "\uD83D\uDCBC"),
+  POLITICS("Politics", "\uD83C\uDFDB\uFE0F"),
+  MORE("More", "\uD83C\uDF10"),
 }
 
 /** Internal segmented sub-tabs inside the Career tab. */
 enum class CareerSubTab(val label: String) {
-  JOBS("Current & Jobs"),
-  EDUCATION("Education"),
-  EXAMS("Exams & Visas"),
+  JOBS("\uD83D\uDCBC Jobs"),
+  EDUCATION("\uD83C\uDF93 Study"),
+  EXAMS("\uD83D\uDCDD Exams"),
 }
 
 /** Sub-screens accessible from the More hub. */
 @Serializable
 enum class MoreSubScreen(val title: String, val subtitle: String, val emoji: String) {
-  FINANCE("Finance", "Accounts, loans & tax brackets", "\uD83D\uDCB0"),
-  BUSINESS("Business", "Companies, P&L, funding & exits", "\uD83C\uDFE2"),
-  FAMILY_TREE("Family Tree", "Generations, kin & interactions", "\uD83C\uDF33"),
-  RELATIONSHIPS("Relationships", "Bonds, NPC goals & romance", "\u2764\uFE0F"),
-  PROPERTIES("Properties", "Real estate market, rentals & sales", "\uD83C\uDFE0"),
-  WORLD_MAP("World Map", "4 nations, macro cycles & diplomacy", "\uD83C\uDF0D"),
-  NEWS("News", "World & national headlines", "\uD83D\uDCF0"),
-  SOCIAL_MEDIA("Social Media", "Public feed, reactions & posts", "\uD83D\uDCF1"),
-  ACHIEVEMENTS("Achievements", "Unlocked & upcoming milestones", "\uD83C\uDFC6"),
-  SETTINGS("Settings", "Theme, backups, integrity & seed", "\u2699\uFE0F"),
+  FINANCE("Finance", "Cash, loans & taxes", "\uD83D\uDCB0"),
+  BUSINESS("Business", "Companies, P&L & exits", "\uD83C\uDFE2"),
+  FAMILY_TREE("Family Tree", "Dynasty, kin & will", "\uD83C\uDF33"),
+  RELATIONSHIPS("Relationships", "Love, family & rivals", "\u2764\uFE0F"),
+  PROPERTIES("Properties", "Homes, decor & rent", "\uD83C\uDFE0"),
+  WORLD_MAP("World Map", "4 nations & diplomacy", "\uD83C\uDF0D"),
+  CRIME_PRISON("Crime & Prison", "Heists, court & jail", "\u2696\uFE0F"),
+  LIFESTYLE("Lifestyle & Fame", "Cars, luxury & deals", "\uD83D\uDE97"),
+  NEWS("News", "World headlines", "\uD83D\uDCF0"),
+  SOCIAL_MEDIA("Social Media", "Feed & followers", "\uD83D\uDCF1"),
+  ACHIEVEMENTS("Achievements", "Milestones unlocked", "\uD83C\uDFC6"),
+  SETTINGS("Settings", "Theme, saves & updates", "\u2699\uFE0F"),
 }
 
 /** Trait index identifiers for editing the 9 personality sliders cleanly. */
 enum class TraitKind(val label: String, val description: String) {
-  AMBITION("Ambition", "Drive for career growth, status, and power."),
-  INTELLIGENCE("Intelligence", "Academic sharpness, problem solving, and strategy."),
-  CREATIVITY("Creativity", "Originality in arts, ventures, and problem framing."),
-  DISCIPLINE("Discipline", "Consistency, follow-through, and study habits."),
-  CHARISMA("Charisma", "Persuasion, stage presence, and public appeal."),
-  EMPATHY("Empathy", "Emotional depth, kindness, and civic care."),
-  SOCIABILITY("Sociability", "Ease with networking, friendships, and crowds."),
-  RISK_TOLERANCE("Risk Tolerance", "Appetite for bold leaps and high-stakes bets."),
-  PATIENCE("Patience", "Long-term composure and emotional steadiness."),
+  AMBITION("\uD83C\uDFAF Ambition", "Drive for growth & status"),
+  INTELLIGENCE("\uD83E\uDDE0 Intelligence", "Learning & strategy"),
+  CREATIVITY("\uD83C\uDFA8 Creativity", "Original ideas & arts"),
+  DISCIPLINE("\u26A1 Discipline", "Habits & focus"),
+  CHARISMA("\u2728 Charisma", "Presence & persuasion"),
+  EMPATHY("\uD83D\uDC9B Empathy", "Care & civic sense"),
+  SOCIABILITY("\uD83E\uDD1D Sociability", "Friends & networking"),
+  RISK_TOLERANCE("\uD83C\uDFB2 Risk", "Bold leaps & stakes"),
+  PATIENCE("\uD83E\uDDD8 Patience", "Steady composure"),
 }
 
 /** Official exam score report wrapper combining the catalog definition and engine attempt output. */
@@ -144,6 +160,12 @@ sealed interface LifeverseScreen {
     val relocationOptions: List<RelocationEligibility> = emptyList(),
     val propertyListings: List<LocalizedPropertyListing> = emptyList(),
     val investmentOptions: List<InvestmentOption> = emptyList(),
+    val crimeCatalog: List<CrimeActionDefinition> = emptyList(),
+    val vehicleCatalog: List<LifestyleAndFameEngine.VehicleListing> = emptyList(),
+    val luxuryCatalog: List<LifestyleAndFameEngine.LuxuryListing> = emptyList(),
+    val brandDealCatalog: List<LifestyleAndFameEngine.BrandDealTemplate> = emptyList(),
+    val eligibleSuccessors: List<SuccessorCandidate> = emptyList(),
+    val activeLifePaths: List<LifePathType> = emptyList(),
     val selectedTab: MainTab = MainTab.LIFE,
   ) : LifeverseScreen
 }
@@ -166,6 +188,9 @@ data class LifeverseUiState(
   val activeExamQuiz: ExamDefinition? = null,
   val lastExamResult: ExamResultModalState? = null,
   val healthReportBanner: DatabaseHealthReport? = null,
+  val appUpdateState: AppUpdateState = AppUpdateState.Idle,
+  val appVersionCode: Int = BuildConfig.VERSION_CODE,
+  val appVersionName: String = BuildConfig.VERSION_NAME,
 )
 
 /**
@@ -179,6 +204,7 @@ class LifeverseViewModel(
   private val themePrefs: ThemePreferenceStore,
   private val examCatalog: ExamCatalog = DefaultExamCatalog(),
   private val professionCatalog: ProfessionCatalog = DefaultProfessionCatalog(),
+  private val appUpdateManager: AppUpdateManager? = null,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
@@ -200,6 +226,7 @@ class LifeverseViewModel(
       }
     }
     refreshSaveSlots()
+    checkForAppUpdate(silent = true)
   }
 
   private fun safeLoadCountries(): List<CountryConfig> =
@@ -298,6 +325,7 @@ class LifeverseViewModel(
       )
     }
     refreshSaveSlots()
+    checkForAppUpdate(silent = true)
   }
 
   /** Updates fields inside [LifeverseScreen.CharacterCreator]. */
@@ -1040,6 +1068,184 @@ class LifeverseViewModel(
       simulationEngine.restructurePublicEnterprise(it, enterpriseId)
     }
 
+  // ── Expansion: Generational Dynasty, Crime & Prison, Lifestyle & Fame, Childhood & Career ──
+
+  fun setWillStrategy(strategy: WillStrategy, designatedHeirCharId: Long? = null) =
+    runEngineAction("Unable to update estate will.") {
+      simulationEngine.setWillStrategy(it, strategy, designatedHeirCharId)
+    }
+
+  fun resolveFamilySecret(secretId: String, embraceTransparency: Boolean) =
+    runEngineAction("Unable to settle family secret.") {
+      simulationEngine.resolveFamilySecret(it, secretId, embraceTransparency)
+    }
+
+  /** Transitions control to a living child after the current player character dies. */
+  fun continueAsSuccessor(successorCharId: Long) {
+    val active = _uiState.value.screen as? LifeverseScreen.ActiveGame ?: return
+    if (_uiState.value.isLoading) return
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
+      val result = withContext(ioDispatcher) {
+        simulationEngine.continueAsSuccessor(active.snapshot, successorCharId)
+          .map { actionResult -> actionResult to buildActiveGame(actionResult.snapshot, MainTab.LIFE) }
+      }
+      result.fold(
+        onSuccess = { (actionResult, nextGame) ->
+          if (actionResult.success) {
+            applyNewActiveGame(
+              activeGame = nextGame,
+              status = actionResult.feedbackMessage.ifBlank { "Continued family dynasty!" },
+            )
+          } else {
+            _uiState.update {
+              it.copy(isLoading = false, errorMessage = actionResult.feedbackMessage)
+            }
+          }
+        },
+        onFailure = { err ->
+          _uiState.update { it.copy(isLoading = false, errorMessage = err.message ?: "Succession failed.") }
+        },
+      )
+    }
+  }
+
+  fun joinCriminalSyndicate() =
+    runEngineAction("Unable to join criminal syndicate.") {
+      simulationEngine.joinCriminalSyndicate(it)
+    }
+
+  fun commitCrime(crimeId: String) =
+    runEngineAction("Unable to execute operation.") {
+      simulationEngine.commitCrime(it, crimeId)
+    }
+
+  fun hireDefenseAndBail(counselTier: DefenseCounselTier, postBail: Boolean) =
+    runEngineAction("Unable to process legal counsel.") {
+      simulationEngine.hireDefenseAndBail(it, counselTier, postBail)
+    }
+
+  fun resolveTrial(pleadGuilty: Boolean) =
+    runEngineAction("Unable to resolve trial verdict.") {
+      simulationEngine.resolveTrial(it, pleadGuilty)
+    }
+
+  fun assignPrisonJob(job: PrisonJobType) =
+    runEngineAction("Unable to start prison job.") {
+      simulationEngine.assignPrisonJob(it, job)
+    }
+
+  fun completePrisonProgram(program: PrisonProgramType) =
+    runEngineAction("Unable to complete prison program.") {
+      simulationEngine.completePrisonProgram(it, program)
+    }
+
+  fun interactWithPrisonInmate(inmateId: Long, befriend: Boolean) =
+    runEngineAction("Unable to interact with inmate.") {
+      simulationEngine.interactWithPrisonInmate(it, inmateId, befriend)
+    }
+
+  fun requestPrisonFamilyVisit() =
+    runEngineAction("Unable to schedule family visit.") {
+      simulationEngine.requestPrisonFamilyVisit(it)
+    }
+
+  fun petitionParoleOrAppeal() =
+    runEngineAction("Unable to file parole or appeal petition.") {
+      simulationEngine.petitionParoleOrAppeal(it)
+    }
+
+  fun expungeCriminalRecord() =
+    runEngineAction("Unable to expunge criminal record.") {
+      simulationEngine.expungeCriminalRecord(it)
+    }
+
+  fun buyVehicle(listingId: String) =
+    runEngineAction("Unable to purchase vehicle.") {
+      simulationEngine.buyVehicle(it, listingId)
+    }
+
+  fun sellVehicle(vehicleId: Long) =
+    runEngineAction("Unable to sell vehicle.") {
+      simulationEngine.sellVehicle(it, vehicleId)
+    }
+
+  fun serviceOrDriveVehicle(vehicleId: Long, serviceRepair: Boolean) =
+    runEngineAction("Unable to use vehicle.") {
+      simulationEngine.serviceOrDriveVehicle(it, vehicleId, serviceRepair)
+    }
+
+  fun customizePropertyInterior(propertyId: Long, style: PropertyInteriorStyle) =
+    runEngineAction("Unable to redesign property interior.") {
+      simulationEngine.customizePropertyInterior(it, propertyId, style)
+    }
+
+  fun buyLuxuryAsset(listingId: String) =
+    runEngineAction("Unable to purchase collectible.") {
+      simulationEngine.buyLuxuryAsset(it, listingId)
+    }
+
+  fun sellLuxuryAsset(assetId: Long) =
+    runEngineAction("Unable to sell collectible.") {
+      simulationEngine.sellLuxuryAsset(it, assetId)
+    }
+
+  fun goViralOrInterview(isInterview: Boolean) =
+    runEngineAction("Media campaign failed.") {
+      simulationEngine.goViralOrInterview(it, isInterview)
+    }
+
+  fun signBrandDeal(templateId: String) =
+    runEngineAction("Unable to sign brand deal.") {
+      simulationEngine.signBrandDeal(it, templateId)
+    }
+
+  fun resolveFameControversy() =
+    runEngineAction("PR crisis resolution failed.") {
+      simulationEngine.resolveFameControversy(it)
+    }
+
+  fun joinSchoolClub(clubType: SchoolClubType) =
+    runEngineAction("Unable to join club.") {
+      simulationEngine.joinSchoolClub(it, clubType)
+    }
+
+  fun competeInSchoolClub(clubType: SchoolClubType) =
+    runEngineAction("Unable to compete in club tournament.") {
+      simulationEngine.competeInSchoolClub(it, clubType)
+    }
+
+  fun meetSchoolPeerOrMentor(asRival: Boolean) =
+    runEngineAction("Unable to meet school peer or mentor.") {
+      simulationEngine.meetSchoolPeerOrMentor(it, asRival)
+    }
+
+  fun startJobInterview(professionId: String) =
+    runEngineAction("Unable to start job interview.") {
+      simulationEngine.startJobInterview(it, professionId)
+    }
+
+  fun answerJobInterviewQuestion(optionIndex: Int) =
+    runEngineAction("Unable to process interview answer.") {
+      simulationEngine.answerJobInterviewQuestion(it, optionIndex)
+    }
+
+  fun performSpecialtyWorkAction() =
+    runEngineAction("Unable to perform role specialty task.") {
+      simulationEngine.performSpecialtyWorkAction(it)
+    }
+
+  fun interactWorkplace(confrontRival: Boolean) =
+    runEngineAction("Workplace interaction failed.") {
+      simulationEngine.interactWorkplace(it, confrontRival)
+    }
+
+  fun runPerformanceReview() =
+    runEngineAction("Unable to run performance review.") {
+      simulationEngine.runPerformanceReview(it)
+    }
+
   // ── Save & System Controls ─────────────────────────────────────────────────
 
   /** Manually forces a snapshot save with backup creation. */
@@ -1199,6 +1405,72 @@ class LifeverseViewModel(
     _uiState.update { it.copy(healthReportBanner = null) }
   }
 
+  // ── In-App APK Auto-Updater ────────────────────────────────────────────────
+
+  fun checkForAppUpdate(silent: Boolean = false) {
+    val manager = appUpdateManager ?: run {
+      if (!silent) {
+        _uiState.update { it.copy(appUpdateState = AppUpdateState.UpToDate(it.appVersionName)) }
+      }
+      return
+    }
+    if (!silent) {
+      _uiState.update { it.copy(appUpdateState = AppUpdateState.Checking) }
+    }
+    viewModelScope.launch {
+      val currentCode = _uiState.value.appVersionCode
+      val currentName = _uiState.value.appVersionName
+      val state = withContext(ioDispatcher) {
+        manager.checkForUpdate(currentCode, currentName)
+      }
+      if (!silent || state is AppUpdateState.UpdateAvailable) {
+        _uiState.update { it.copy(appUpdateState = state) }
+      }
+    }
+  }
+
+  fun downloadAndInstallUpdate() {
+    val manager = appUpdateManager ?: return
+    val manifest = when (val cur = _uiState.value.appUpdateState) {
+      is AppUpdateState.UpdateAvailable -> cur.manifest
+      is AppUpdateState.ReadyToInstall -> {
+        val opened = manager.launchInstaller(File(cur.apkPath))
+        if (!opened) {
+          _uiState.update { it.copy(statusMessage = "Allow 'Install unknown apps' for LifeVerse, then tap Install again.") }
+        }
+        return
+      }
+      else -> return
+    }
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(appUpdateState = AppUpdateState.Downloading(0, manifest)) }
+      val result = withContext(ioDispatcher) {
+        manager.downloadUpdateApk(manifest) { pct ->
+          _uiState.update { it.copy(appUpdateState = AppUpdateState.Downloading(pct, manifest)) }
+        }
+      }
+      result.fold(
+        onSuccess = { apkFile ->
+          _uiState.update { it.copy(appUpdateState = AppUpdateState.ReadyToInstall(apkFile.absolutePath, manifest)) }
+          val opened = manager.launchInstaller(apkFile)
+          if (!opened) {
+            _uiState.update { it.copy(statusMessage = "Grant 'Install unknown apps' permission, then tap Install APK.") }
+          }
+        },
+        onFailure = { err ->
+          _uiState.update {
+            it.copy(appUpdateState = AppUpdateState.Error(err.message ?: "Update download failed."))
+          }
+        },
+      )
+    }
+  }
+
+  fun dismissAppUpdateBanner() {
+    _uiState.update { it.copy(appUpdateState = AppUpdateState.Idle) }
+  }
+
   // ── Internal Helpers ───────────────────────────────────────────────────────
 
   private fun runEngineAction(
@@ -1262,6 +1534,12 @@ class LifeverseViewModel(
     }.getOrDefault(emptyList())
     val propertyListings = runCatching { simulationEngine.getAvailablePropertyListings(snapshot) }.getOrDefault(emptyList())
     val investmentOptions = runCatching { professionCatalog.getInvestmentOptions() }.getOrDefault(emptyList())
+    val crimeCatalog = runCatching { simulationEngine.getAvailableCrimes(snapshot) }.getOrDefault(emptyList())
+    val vehicleCatalog = runCatching { simulationEngine.getVehicleCatalog() }.getOrDefault(emptyList())
+    val luxuryCatalog = runCatching { simulationEngine.getLuxuryCatalog() }.getOrDefault(emptyList())
+    val brandDealCatalog = runCatching { simulationEngine.getBrandDealCatalog() }.getOrDefault(emptyList())
+    val eligibleSuccessors = runCatching { simulationEngine.getEligibleSuccessors(snapshot) }.getOrDefault(emptyList())
+    val activeLifePaths = runCatching { simulationEngine.evaluateActiveLifePaths(snapshot) }.getOrDefault(emptyList())
 
     return LifeverseScreen.ActiveGame(
       snapshot = snapshot,
@@ -1273,6 +1551,12 @@ class LifeverseViewModel(
       relocationOptions = relocationOptions,
       propertyListings = propertyListings,
       investmentOptions = investmentOptions,
+      crimeCatalog = crimeCatalog,
+      vehicleCatalog = vehicleCatalog,
+      luxuryCatalog = luxuryCatalog,
+      brandDealCatalog = brandDealCatalog,
+      eligibleSuccessors = eligibleSuccessors,
+      activeLifePaths = activeLifePaths,
       selectedTab = selectedTab,
     )
   }

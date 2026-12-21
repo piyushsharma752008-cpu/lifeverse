@@ -11,8 +11,8 @@ android {
     applicationId = "com.lifeverse.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "0.4.1-preview"
+    versionCode = 3
+    versionName = "0.5.0-expansion"
   }
 
   buildTypes {
@@ -29,7 +29,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

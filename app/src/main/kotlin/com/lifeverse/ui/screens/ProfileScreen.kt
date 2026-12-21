@@ -2,6 +2,7 @@ package com.lifeverse.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,15 +24,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lifeverse.core.model.GameSnapshot
+import com.lifeverse.core.model.LifePathType
 import com.lifeverse.ui.TraitKind
 import com.lifeverse.ui.components.SectionCard
 import com.lifeverse.ui.components.SectionHeader
 import com.lifeverse.ui.components.StatProgressBar
+import com.lifeverse.ui.components.StatusBadgePill
 import com.lifeverse.ui.theme.lifeverseColors
 
 @Composable
 fun ProfileScreen(
   snapshot: GameSnapshot,
+  activeLifePaths: List<LifePathType> = emptyList(),
   modifier: Modifier = Modifier,
 ) {
   val player = snapshot.player
@@ -64,40 +68,57 @@ fun ProfileScreen(
     // Personal Identity & World Origin
     item {
       SectionCard {
-        SectionHeader(title = "Personal Identity")
+        SectionHeader(title = "\uD83E\uDEAA Identity")
         Spacer(modifier = Modifier.height(10.dp))
-        ProfileKeyValueRow("Full Name", player.fullName)
+        ProfileKeyValueRow("Name", player.fullName)
         ProfileKeyValueRow("Gender", player.gender.label)
-        ProfileKeyValueRow("Age", "${player.ageAt(world.currentDate)} years")
-        ProfileKeyValueRow("Born", "${player.birthDate.formatReadable()} in ${city.name}, ${country.flagEmoji} ${country.name}")
-        ProfileKeyValueRow("Marital Status", player.maritalStatus.label)
-        ProfileKeyValueRow("Family Origin", player.familyBackgroundLabel)
-        ProfileKeyValueRow("Economic Tier", player.backgroundTier.label)
-        ProfileKeyValueRow("Scenario", world.scenario.label)
-        ProfileKeyValueRow("Difficulty", world.difficulty.label)
-        ProfileKeyValueRow("Deterministic Seed", world.seed.toString(), showDivider = false)
+        ProfileKeyValueRow("Age", "${player.ageAt(world.currentDate)} yrs")
+        ProfileKeyValueRow("Born", "${player.birthDate.formatReadable()} • ${city.name}, ${country.flagEmoji}")
+        ProfileKeyValueRow("Status", player.maritalStatus.label)
+        ProfileKeyValueRow("Household", "${player.familyBackgroundLabel} (${player.backgroundTier.label})")
+        ProfileKeyValueRow("Mode", world.difficulty.label)
+        ProfileKeyValueRow("Dynasty", "${snapshot.dynastyState.dynastyName.ifBlank { "1st Gen" }} (Gen ${snapshot.dynastyState.generationNumber} • Prestige ${snapshot.dynastyState.familyPrestige}%)")
+        ProfileKeyValueRow("Fame & Record", "${snapshot.fameProfile.celebrityTier.label} (${snapshot.fameProfile.fameScore}%) • ${snapshot.criminalProfile.rankTitle}")
+        ProfileKeyValueRow("Seed", world.seed.toString(), showDivider = false)
+      }
+    }
+
+    if (activeLifePaths.isNotEmpty()) {
+      item {
+        SectionCard {
+          SectionHeader(title = "\uD83E\uDDED Active Life Paths", trailing = "${activeLifePaths.size}")
+          Spacer(modifier = Modifier.height(8.dp))
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            activeLifePaths.forEach { path ->
+              StatusBadgePill(text = path.label, accentColor = MaterialTheme.colorScheme.primary)
+            }
+          }
+        }
       }
     }
 
     // Core Metrics: Health, Happiness, Looks, Reputation, Karma, Stress, Net Worth
     item {
       SectionCard {
-        SectionHeader(title = "Life Metrics", trailing = "Net Worth ${currency.format(player.netWorth())}")
+        SectionHeader(title = "\uD83D\uDCCA Vitals & Net Worth", trailing = currency.format(player.netWorth()))
         Spacer(modifier = Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          StatProgressBar("Health", player.health, semantic.health)
-          StatProgressBar("Happiness", player.happiness, semantic.happiness)
-          StatProgressBar("Reputation", player.reputation, semantic.reputation)
-          StatProgressBar("Looks", player.looks, semantic.happinessSky)
-          StatProgressBar("Karma", player.karma, semantic.wealth)
-          StatProgressBar("Stress", player.stress, semantic.stress)
+          StatProgressBar("\u2764\uFE0F Health", player.health, semantic.health)
+          StatProgressBar("\uD83D\uDE0A Happiness", player.happiness, semantic.happiness)
+          StatProgressBar("\u2B50 Reputation", player.reputation, semantic.reputation)
+          StatProgressBar("\u2728 Looks", player.looks, semantic.happinessSky)
+          StatProgressBar("\u262F\uFE0F Karma", player.karma, semantic.wealth)
+          StatProgressBar("\u26A1 Stress", player.stress, semantic.stress)
         }
         Spacer(modifier = Modifier.height(12.dp))
-        ProfileKeyValueRow("Liquid Cash", currency.formatExact(player.cash))
-        ProfileKeyValueRow("Bank Savings", currency.formatExact(player.savings))
-        ProfileKeyValueRow("Retirement Fund", currency.formatExact(player.retirementSavings))
-        ProfileKeyValueRow("Outstanding Debt", currency.formatExact(player.debt))
-        ProfileKeyValueRow("Net Worth", currency.formatExact(player.netWorth()), showDivider = false)
+        ProfileKeyValueRow("\uD83D\uDCB5 Cash", currency.formatExact(player.cash))
+        ProfileKeyValueRow("\uD83C\uDFE6 Savings", currency.formatExact(player.savings))
+        ProfileKeyValueRow("\uD83E\uDE99 Retirement", currency.formatExact(player.retirementSavings))
+        ProfileKeyValueRow("\uD83D\uDCC9 Debt", currency.formatExact(player.debt))
+        ProfileKeyValueRow("\uD83D\uDC8E Net Worth", currency.formatExact(player.netWorth()), showDivider = false)
       }
     }
 
@@ -105,7 +126,7 @@ fun ProfileScreen(
     item {
       SectionCard {
         SectionHeader(
-          title = "9 Personality Traits",
+          title = "\uD83C\uDFAD Personality",
           trailing = "${player.traits.totalPoints()} / 900",
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -131,7 +152,7 @@ fun ProfileScreen(
     item {
       SectionCard {
         SectionHeader(
-          title = "Education Summary",
+          title = "\uD83C\uDF93 Education",
           trailing = player.educationStage.label,
         )
         Spacer(modifier = Modifier.height(10.dp))

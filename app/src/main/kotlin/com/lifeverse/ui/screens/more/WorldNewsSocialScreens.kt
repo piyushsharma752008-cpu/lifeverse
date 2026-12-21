@@ -425,11 +425,16 @@ fun SocialMediaSubScreen(
     // Public Presence Stats
     item {
       SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        SectionHeader(title = "Public Presence", trailing = "${snapshot.socialPosts.size} posts")
+        SectionHeader(
+          title = "Public Presence & Celebrity",
+          trailing = "${snapshot.fameProfile.celebrityTier.label} • ${snapshot.fameProfile.followersCount} followers",
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        StatProgressBar("Fame Score", snapshot.fameProfile.fameScore, semantic.politicsGold)
         Spacer(modifier = Modifier.height(8.dp))
         StatProgressBar("Reputation", player.reputation, semantic.reputation)
         Spacer(modifier = Modifier.height(8.dp))
-        StatProgressBar("Public Approval", snapshot.politicalProfile.publicApproval, semantic.happinessSky)
+        StatProgressBar("Public Approval", snapshot.fameProfile.publicApproval, semantic.happinessSky)
       }
     }
 

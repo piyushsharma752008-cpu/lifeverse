@@ -55,12 +55,12 @@ import com.lifeverse.ui.screens.politics.localizedUsd
 import com.lifeverse.ui.theme.lifeverseColors
 
 private enum class PoliticsHubTab(val label: String) {
-  OVERVIEW("Overview"),
-  CAMPAIGNS_LAWS("Campaigns & Laws"),
-  WAGES_PAY("Wages & Pay"),
-  TREASURY_BUDGET("Treasury & Budget"),
-  ENTERPRISES("Enterprises"),
-  POLICY_TRANSITIONS("Policy & Transitions"),
+  OVERVIEW("\uD83C\uDFDB\uFE0F Overview"),
+  CAMPAIGNS_LAWS("\uD83D\uDDF3\uFE0F Campaigns"),
+  WAGES_PAY("\uD83D\uDCBC Wages"),
+  TREASURY_BUDGET("\uD83C\uDFE6 Treasury"),
+  ENTERPRISES("\uD83C\uDFED State Firms"),
+  POLICY_TRANSITIONS("\u2696\uFE0F Policy"),
 }
 
 /**

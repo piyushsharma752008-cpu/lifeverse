@@ -48,6 +48,7 @@ import com.lifeverse.core.model.GameSnapshot
 import com.lifeverse.core.model.NpcDetail
 import com.lifeverse.core.model.RelationshipRecord
 import com.lifeverse.core.model.RelationshipType
+import com.lifeverse.core.model.WillStrategy
 import com.lifeverse.ui.components.ConfirmActionDialog
 import com.lifeverse.ui.components.SectionCard
 import com.lifeverse.ui.components.SectionHeader
@@ -102,14 +103,87 @@ fun FamilyTreeSubScreen(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     item {
+      val dynasty = snapshot.dynastyState
       SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        SectionHeader(title = "Interactive Lineage Tree", trailing = player.familyBackgroundLabel)
+        SectionHeader(
+          title = "Interactive Lineage & Dynasty",
+          trailing = "Gen ${dynasty.generationNumber} • Prestige ${dynasty.familyPrestige}%",
+        )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-          text = "Tap any family node to inspect their career, net worth, life goals, and interact.",
+          text = "${dynasty.dynastyName.ifBlank { player.familyBackgroundLabel }} • Family Reputation ${dynasty.familyReputation}%. Set inheritance strategy or inspect relatives.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (player.isAlive) {
+          Spacer(modifier = Modifier.height(8.dp))
+          Text("WILL & SUCCESSION STRATEGY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Spacer(modifier = Modifier.height(4.dp))
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            WillStrategy.entries.forEach { strat ->
+              FilterChip(
+                selected = dynasty.willStrategy == strat,
+                onClick = { callbacks.onSetWillStrategy(strat, children.firstOrNull()?.targetCharId) },
+                enabled = !isBusy,
+                label = { Text(strat.label) },
+              )
+            }
+          }
+        }
+      }
+    }
+
+    if (snapshot.dynastyState.ancestors.isNotEmpty()) {
+      item {
+        SectionCard {
+          SectionHeader(title = "Ancestors Chronicle", trailing = "${snapshot.dynastyState.ancestors.size} generations")
+          Spacer(modifier = Modifier.height(8.dp))
+          snapshot.dynastyState.ancestors.forEach { anc ->
+            ProfileKeyValueRow(
+              label = "Gen ${anc.generationNumber}: ${anc.fullName} (${anc.birthYear}–${anc.deathYear})",
+              value = "${anc.legacyHighlight} • ${currency.format(anc.peakNetWorth)}",
+            )
+          }
+        }
+      }
+    }
+
+    val unresolvedSecrets = snapshot.dynastyState.familySecrets.filter { !it.isResolved }
+    if (unresolvedSecrets.isNotEmpty()) {
+      item {
+        SectionCard(borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.5f)) {
+          SectionHeader(title = "Family Secrets & Disputes", trailing = "${unresolvedSecrets.size} open")
+          Spacer(modifier = Modifier.height(8.dp))
+          unresolvedSecrets.forEach { sec ->
+            Text(text = sec.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(text = sec.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (player.isAlive) {
+              Spacer(modifier = Modifier.height(6.dp))
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                  onClick = { callbacks.onResolveFamilySecret(sec.id, true) },
+                  enabled = !isBusy,
+                  modifier = Modifier.weight(1f),
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Text("Share Openly", maxLines = 1)
+                }
+                Button(
+                  onClick = { callbacks.onResolveFamilySecret(sec.id, false) },
+                  enabled = !isBusy,
+                  modifier = Modifier.weight(1f),
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Text("Settle Privately", maxLines = 1)
+                }
+              }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+          }
+        }
       }
     }
 
@@ -624,8 +698,12 @@ private fun NpcDetailAndInteractionDialog(
           ProfileKeyValueRow("Net Worth", currency.formatExact(npcDetail.netWorth))
           ProfileKeyValueRow("Marital Status", npcDetail.maritalStatus.label)
           ProfileKeyValueRow("Location", "${npcDetail.cityId} (${npcDetail.countryId})")
+          ProfileKeyValueRow("Temperament & Ambition", "${npcDetail.temperament} (${npcDetail.ambitionScore}%)")
           ProfileKeyValueRow("Personality", npcDetail.personalitySummary)
-          ProfileKeyValueRow("Life Goal", npcDetail.lifeGoal, showDivider = false)
+          ProfileKeyValueRow("Life Goal", npcDetail.lifeGoal, showDivider = npcDetail.memoriesSummary.isNotBlank())
+          if (npcDetail.memoriesSummary.isNotBlank()) {
+            ProfileKeyValueRow("Shared Memory", npcDetail.memoriesSummary, showDivider = false)
+          }
 
           if (npcDetail.lastLifeUpdate.isNotBlank()) {
             Surface(
@@ -680,6 +758,22 @@ private fun NpcDetailAndInteractionDialog(
               Text("Send Gift")
             }
             OutlinedButton(
+              onClick = { onInteract(NpcInteractionType.FAMILY_CELEBRATION) },
+              enabled = canInteract,
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Celebration")
+            }
+            if (record.drama > 25) {
+              OutlinedButton(
+                onClick = { onInteract(NpcInteractionType.RESOLVE_DISPUTE) },
+                enabled = canInteract,
+                shape = RoundedCornerShape(10.dp),
+              ) {
+                Text("Resolve Dispute")
+              }
+            }
+            OutlinedButton(
               onClick = { onInteract(NpcInteractionType.MEND_FENCES) },
               enabled = canInteract,
               shape = RoundedCornerShape(10.dp),
@@ -688,12 +782,37 @@ private fun NpcDetailAndInteractionDialog(
             }
 
             if (!record.relationType.isBloodFamily()) {
+              if (record.relationType == RelationshipType.FRIEND || record.relationType == RelationshipType.COLLEAGUE) {
+                OutlinedButton(
+                  onClick = { onInteract(NpcInteractionType.FIRST_DATE) },
+                  enabled = canInteract,
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Text("First Date")
+                }
+              }
               OutlinedButton(
                 onClick = { onInteract(NpcInteractionType.DATE) },
                 enabled = canInteract,
                 shape = RoundedCornerShape(10.dp),
               ) {
                 Text("Go on Date")
+              }
+              if (record.relationType == RelationshipType.PARTNER || record.relationType == RelationshipType.SPOUSE) {
+                OutlinedButton(
+                  onClick = { onInteract(NpcInteractionType.ANNIVERSARY_CELEBRATION) },
+                  enabled = canInteract,
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Text("Anniversary")
+                }
+                OutlinedButton(
+                  onClick = { onInteract(NpcInteractionType.COUPLES_THERAPY) },
+                  enabled = canInteract,
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Text("Therapy")
+                }
               }
               if (record.relationType != RelationshipType.SPOUSE) {
                 Button(

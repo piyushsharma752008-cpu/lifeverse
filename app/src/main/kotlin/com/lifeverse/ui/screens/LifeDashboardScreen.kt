@@ -47,6 +47,7 @@ import com.lifeverse.core.model.ActivityDefinition
 import com.lifeverse.core.model.GameSnapshot
 import com.lifeverse.core.model.LifeEventRecord
 import com.lifeverse.core.model.SimDate
+import com.lifeverse.core.model.SuccessorCandidate
 import com.lifeverse.ui.components.AgeGroupCard
 import com.lifeverse.ui.components.CurrencyPill
 import com.lifeverse.ui.components.DeathSummaryCard
@@ -80,6 +81,9 @@ fun LifeDashboardScreen(
   onLoadMoreEvents: () -> Unit,
   onStartNewLife: () -> Unit,
   onBackToSlots: () -> Unit,
+  eligibleSuccessors: List<SuccessorCandidate> = emptyList(),
+  onContinueAsChild: (Long) -> Unit = {},
+  onOpenCrimePrison: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val player = snapshot.player
@@ -138,16 +142,26 @@ fun LifeDashboardScreen(
                 overflow = TextOverflow.Ellipsis,
               )
               Text(
-                text = "${if (player.isAlive) "Age $age" else "Deceased at $age"} • ${city.name}, ${country.name}",
+                text = "${if (player.isAlive) "Age $age" else "Deceased at $age"} • ${city.name}, ${country.name} • Gen ${snapshot.dynastyState.generationNumber}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
+              if (snapshot.fameProfile.fameScore >= 15 || snapshot.prisonState.isIncarcerated) {
+                Text(
+                  text = when {
+                    snapshot.prisonState.isIncarcerated -> "Incarcerated • ${snapshot.prisonState.yearsRemaining} yr(s) remaining"
+                    else -> "${snapshot.fameProfile.celebrityTier.label} (${snapshot.fameProfile.followersCount} followers)"
+                  },
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (snapshot.prisonState.isIncarcerated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+              }
             }
           }
           Spacer(modifier = Modifier.width(8.dp))
           CurrencyPill(
             formattedAmount = currency.format(player.cash),
-            label = "Cash",
+            label = "\uD83D\uDCB5",
           )
         }
 
@@ -160,12 +174,12 @@ fun LifeDashboardScreen(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           DashboardMetaPair(
-            label = "Current Date",
+            label = "\uD83D\uDCC5 Date",
             value = world.currentDate.formatReadable(),
             modifier = Modifier.weight(1f),
           )
           DashboardMetaPair(
-            label = "Birth Date",
+            label = "\uD83C\uDF82 Born",
             value = player.birthDate.formatReadable(),
             modifier = Modifier.weight(1f),
           )
@@ -176,12 +190,12 @@ fun LifeDashboardScreen(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           DashboardMetaPair(
-            label = "Occupation",
+            label = "\uD83D\uDCBC Job",
             value = player.occupationTitle,
             modifier = Modifier.weight(1f),
           )
           DashboardMetaPair(
-            label = "Education",
+            label = "\uD83C\uDF93 Study",
             value = player.educationDescription.ifBlank { player.educationStage.label },
             modifier = Modifier.weight(1f),
           )
@@ -192,15 +206,55 @@ fun LifeDashboardScreen(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           DashboardMetaPair(
-            label = "Marital Status",
+            label = "\u2764\uFE0F Status",
             value = player.maritalStatus.label,
             modifier = Modifier.weight(1f),
           )
           DashboardMetaPair(
-            label = "Scenario / Mode",
-            value = "${world.scenario.label} • ${world.difficulty.label}",
+            label = "\uD83C\uDFAE Mode",
+            value = world.difficulty.label,
             modifier = Modifier.weight(1f),
           )
+        }
+      }
+    }
+
+    // Active Prison or Legal Docket Alert Card
+    if (player.isAlive && (snapshot.prisonState.isIncarcerated || snapshot.criminalProfile.activeCase != null)) {
+      item {
+        SectionCard(
+          borderColor = MaterialTheme.colorScheme.error,
+          containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = if (snapshot.prisonState.isIncarcerated) "INCARCERATED — ${snapshot.prisonState.facilityName}" else "ACTIVE COURT CASE — ${snapshot.criminalProfile.activeCase?.stage?.label}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = if (snapshot.prisonState.isIncarcerated) {
+                  "${snapshot.prisonState.yearsRemaining} yr(s) remaining • Conduct ${snapshot.prisonState.conductScore}%"
+                } else {
+                  snapshot.criminalProfile.activeCase?.summary ?: "Pending hearing"
+                },
+                style = MaterialTheme.typography.bodySmall,
+              )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+              onClick = onOpenCrimePrison,
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text(if (snapshot.prisonState.isIncarcerated) "Prison Hub" else "Court")
+            }
+          }
         }
       }
     }
@@ -210,6 +264,8 @@ fun LifeDashboardScreen(
       item {
         DeathSummaryCard(
           snapshot = snapshot,
+          eligibleSuccessors = eligibleSuccessors,
+          onContinueAsChild = onContinueAsChild,
           onStartNewLife = onStartNewLife,
           onBackToSlots = onBackToSlots,
         )
@@ -219,20 +275,20 @@ fun LifeDashboardScreen(
     // Primary Vitals Card
     item {
       SectionCard {
-        SectionHeader(title = "Vitals", trailing = "Net Worth ${currency.format(player.netWorth())}")
+        SectionHeader(title = "\uD83D\uDC93 Vitals", trailing = "\uD83D\uDC8E ${currency.format(player.netWorth())}")
         Spacer(modifier = Modifier.height(10.dp))
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
           StatProgressBar(
-            label = "Health",
+            label = "\u2764\uFE0F Health",
             value = player.health,
             accentColor = semantic.health,
             modifier = Modifier.weight(1f),
           )
           StatProgressBar(
-            label = "Happiness",
+            label = "\uD83D\uDE0A Joy",
             value = player.happiness,
             accentColor = semantic.happiness,
             modifier = Modifier.weight(1f),
@@ -244,13 +300,13 @@ fun LifeDashboardScreen(
           horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
           StatProgressBar(
-            label = "Reputation",
+            label = "\u2B50 Rep",
             value = player.reputation,
             accentColor = semantic.reputation,
             modifier = Modifier.weight(1f),
           )
           StatProgressBar(
-            label = "Stress",
+            label = "\u26A1 Stress",
             value = player.stress,
             accentColor = semantic.stress,
             modifier = Modifier.weight(1f),
@@ -270,7 +326,7 @@ fun LifeDashboardScreen(
           ) {
             Column {
               Text(
-                text = "Monthly Income",
+                text = "\uD83D\uDCB5 Income/mo",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -282,7 +338,7 @@ fun LifeDashboardScreen(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
               Text(
-                text = "Expenses",
+                text = "\uD83E\uDDFE Spend/mo",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -294,7 +350,7 @@ fun LifeDashboardScreen(
             }
             Column(horizontalAlignment = Alignment.End) {
               Text(
-                text = "Savings",
+                text = "\uD83C\uDFE6 Savings",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -316,7 +372,7 @@ fun LifeDashboardScreen(
           if (snapshot.relationships.isNotEmpty()) {
             val topFamily = snapshot.relationships.take(3)
             Text(
-              text = "FAMILY & CIRCLE",
+              text = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 FAMILY",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -339,7 +395,7 @@ fun LifeDashboardScreen(
           }
           snapshot.recentNews.firstOrNull()?.let { headline ->
             Text(
-              text = "NEWS TICKER • ${headline.category.uppercase()}",
+              text = "\uD83D\uDCF0 NEWS • ${headline.category.uppercase()}",
               style = MaterialTheme.typography.labelSmall,
               color = semantic.happinessSky,
             )
@@ -347,14 +403,14 @@ fun LifeDashboardScreen(
             Text(
               text = headline.headline,
               style = MaterialTheme.typography.titleSmall,
-              maxLines = 2,
+              maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
             Text(
               text = headline.summary,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 2,
+              maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
@@ -377,10 +433,8 @@ fun LifeDashboardScreen(
               .height(52.dp),
             shape = RoundedCornerShape(14.dp),
           ) {
-            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "Activities (${availableActivities.size})",
+              text = "\uD83C\uDFAF Actions (${availableActivities.size})",
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -396,10 +450,8 @@ fun LifeDashboardScreen(
               containerColor = MaterialTheme.colorScheme.primary,
             ),
           ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "AGE UP (+1 Year)",
+              text = "\u23E9 AGE UP (+1 Yr)",
               style = MaterialTheme.typography.labelLarge,
               maxLines = 1,
             )
@@ -411,8 +463,8 @@ fun LifeDashboardScreen(
     // Life Chronicle Header
     item {
       SectionHeader(
-        title = "Life Chronicle",
-        trailing = "${loadedEvents.size} of ${snapshot.totalEventCount.coerceAtLeast(loadedEvents.size)}",
+        title = "\uD83D\uDCD6 Chronicle",
+        trailing = "${loadedEvents.size} / ${snapshot.totalEventCount.coerceAtLeast(loadedEvents.size)}",
       )
     }
 
@@ -420,7 +472,7 @@ fun LifeDashboardScreen(
       item {
         SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
           Text(
-            text = "Your chronicle starts here. Tap AGE UP (+1 Year) or Activities to build your timeline.",
+            text = "\uD83C\uDF31 Tap \u23E9 AGE UP or \uD83C\uDFAF Actions to start your timeline.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

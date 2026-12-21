@@ -19,6 +19,10 @@ data class NpcDetail(
   val lifeGoal: String,
   val personalitySummary: String,
   val lastLifeUpdate: String,
+  val temperament: String = "Balanced",
+  val ambitionScore: Int = 55,
+  val memoriesSummary: String = "",
+  val schoolOrigin: Boolean = false,
 )
 
 @Serializable

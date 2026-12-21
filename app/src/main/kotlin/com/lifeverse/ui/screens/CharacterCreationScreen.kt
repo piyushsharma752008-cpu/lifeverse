@@ -49,7 +49,6 @@ import com.lifeverse.core.model.Difficulty
 import com.lifeverse.core.model.Gender
 import com.lifeverse.core.model.PersonalityTraits
 import com.lifeverse.core.model.SimDate
-import com.lifeverse.core.model.StartingScenario
 import com.lifeverse.ui.LifeverseScreen
 import com.lifeverse.ui.TraitKind
 import com.lifeverse.ui.components.BannerStrip
@@ -77,7 +76,6 @@ fun CharacterCreationScreen(
   onTraitChange: (TraitKind, Int) -> Unit,
   onRandomizeTraits: () -> Unit,
   onResetTraitsBalanced: () -> Unit,
-  onSelectScenario: (StartingScenario) -> Unit,
   onSelectDifficulty: (Difficulty) -> Unit,
   onSeedChange: (String) -> Unit,
   onRandomizeSeed: () -> Unit,
@@ -110,9 +108,9 @@ fun CharacterCreationScreen(
         },
         title = {
           Column {
-            Text("Create New Life", style = MaterialTheme.typography.titleLarge)
+            Text("\uD83C\uDF31 Create New Life", style = MaterialTheme.typography.titleLarge)
             Text(
-              text = "Customize origin, traits & deterministic seed",
+              text = "Origin, traits & open destiny",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -135,10 +133,8 @@ fun CharacterCreationScreen(
             .height(50.dp),
           shape = RoundedCornerShape(14.dp),
         ) {
-          Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = if (isLoading) "Creating Life..." else "Start Life",
+            text = if (isLoading) "\u23F3 Creating Life..." else "\uD83D\uDE80 Start Life",
             style = MaterialTheme.typography.labelLarge,
           )
         }
@@ -175,7 +171,7 @@ fun CharacterCreationScreen(
         // 1. Identity
         item {
           SectionCard {
-            SectionHeader(title = "Identity")
+            SectionHeader(title = "\uD83E\uDEAA Identity")
             Spacer(modifier = Modifier.height(10.dp))
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -232,7 +228,7 @@ fun CharacterCreationScreen(
         // 2. Birth Country & City
         item {
           SectionCard {
-            SectionHeader(title = "Birth Country & City")
+            SectionHeader(title = "\uD83C\uDF0D Birthplace")
             Spacer(modifier = Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               state.countries.forEach { country ->
@@ -302,7 +298,7 @@ fun CharacterCreationScreen(
         item {
           SectionCard {
             SectionHeader(
-              title = "Birth Date",
+              title = "\uD83C\uDF82 Birth Date",
               trailing = SimDate(
                 state.birthYear,
                 state.birthMonth,
@@ -367,10 +363,10 @@ fun CharacterCreationScreen(
         // 4. Family Background & Starting Economic Tier
         item {
           SectionCard {
-            SectionHeader(title = "Origin & Economic Tier")
+            SectionHeader(title = "\uD83C\uDFE1 Household & Wealth")
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-              text = "Family Background",
+              text = "Family",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -390,7 +386,7 @@ fun CharacterCreationScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-              text = "Starting Economic Tier",
+              text = "\uD83D\uDCB0 Starting Wealth",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -398,6 +394,13 @@ fun CharacterCreationScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               BackgroundTier.entries.forEach { tier ->
                 val selected = state.economicTier == tier
+                val tierEmoji = when (tier) {
+                  BackgroundTier.IMPOVERISHED -> "\uD83E\uDE9C"
+                  BackgroundTier.WORKING_CLASS -> "\uD83D\uDEE0\uFE0F"
+                  BackgroundTier.MIDDLE_CLASS -> "\uD83C\uDFE1"
+                  BackgroundTier.AFFLUENT -> "\uD83D\uDC8E"
+                  BackgroundTier.WEALTHY -> "\uD83D\uDC51"
+                }
                 val formattedStartingCash = selectedCountry?.let { country ->
                   country.currency.startingCashByTier[tier]?.let { amount ->
                     country.currency.format(amount)
@@ -423,11 +426,12 @@ fun CharacterCreationScreen(
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     Column(modifier = Modifier.weight(1f)) {
-                      Text(text = tier.label, style = MaterialTheme.typography.titleSmall)
+                      Text(text = "$tierEmoji ${tier.label}", style = MaterialTheme.typography.titleSmall)
                       Text(
                         text = tier.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                       )
                     }
                     if (formattedStartingCash != null) {
@@ -449,7 +453,7 @@ fun CharacterCreationScreen(
         item {
           SectionCard {
             SectionHeader(
-              title = "Personality Traits",
+              title = "\uD83C\uDFAD Personality",
               trailing = "${state.traits.totalPoints()} / 900 pts",
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -462,21 +466,21 @@ fun CharacterCreationScreen(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(10.dp),
               ) {
-                Text("Randomize Traits")
+                Text("\uD83C\uDFB2 Randomize")
               }
               OutlinedButton(
                 onClick = onResetTraitsBalanced,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(10.dp),
               ) {
-                Text("Balanced (50)")
+                Text("\u2696\uFE0F Balanced")
               }
             }
             Spacer(modifier = Modifier.height(10.dp))
 
             TraitKind.entries.forEach { kind ->
               val value = traitValue(state.traits, kind)
-              Column(modifier = Modifier.padding(vertical = 4.dp)) {
+              Column(modifier = Modifier.padding(vertical = 2.dp)) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.SpaceBetween,
@@ -504,62 +508,25 @@ fun CharacterCreationScreen(
           }
         }
 
-        // 6. Scenario, Difficulty & Deterministic Seed
+        // 6. Difficulty & Deterministic Seed (no scripted destiny at birth)
         item {
           SectionCard {
-            SectionHeader(title = "Scenario, Difficulty & Seed")
+            SectionHeader(title = "\uD83C\uDFAE Difficulty & Seed")
             Spacer(modifier = Modifier.height(10.dp))
-            Text(
-              text = "Starting Scenario",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              StartingScenario.entries.forEach { scenario ->
-                val selected = state.scenario == scenario
-                Surface(
-                  modifier = Modifier.fillMaxWidth(),
-                  shape = RoundedCornerShape(12.dp),
-                  color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                  } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                  },
-                  border = BorderStroke(
-                    1.dp,
-                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                  ),
-                  onClick = { onSelectScenario(scenario) },
-                ) {
-                  Column(modifier = Modifier.padding(12.dp)) {
-                    Text(text = scenario.label, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                      text = scenario.description,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-                }
-              }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-              text = "Difficulty",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
             FlowRow(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Difficulty.entries.forEach { diff ->
+                val diffEmoji = when (diff) {
+                  Difficulty.STORY -> "\uD83C\uDF31"
+                  Difficulty.REALISTIC -> "\u2696\uFE0F"
+                  Difficulty.HARDCORE -> "\uD83D\uDD25"
+                }
                 FilterChip(
                   selected = state.difficulty == diff,
                   onClick = { onSelectDifficulty(diff) },
-                  label = { Text(diff.label) },
+                  label = { Text("$diffEmoji ${diff.label}") },
                 )
               }
             }
@@ -583,7 +550,7 @@ fun CharacterCreationScreen(
                     onSeedChange(input)
                   }
                 },
-                label = { Text("Deterministic Seed") },
+                label = { Text("\uD83C\uDFB2 Seed") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
@@ -593,7 +560,7 @@ fun CharacterCreationScreen(
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
               ) {
-                Text("New Seed")
+                Text("\uD83D\uDD00 Roll")
               }
             }
           }
@@ -689,7 +656,6 @@ private fun CharacterCreationPreview() {
       onTraitChange = { _, _ -> },
       onRandomizeTraits = {},
       onResetTraitsBalanced = {},
-      onSelectScenario = {},
       onSelectDifficulty = {},
       onSeedChange = {},
       onRandomizeSeed = {},

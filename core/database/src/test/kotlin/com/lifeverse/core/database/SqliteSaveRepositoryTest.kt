@@ -1424,7 +1424,10 @@ class SqliteSaveRepositoryTest {
     val dbFile = repository.slotDatabaseFile(slotId)
     val stripBusinessV3ColsRegex = Regex(""",\s*wage_per_employee_annual.*?subsidy_received_total[^)\n]*""", RegexOption.DOT_MATCHES_ALL)
     val v2Statements = LifeverseSchema.slotDdlStatements
-      .dropLast(Stage4PoliticalEconomyPersistence.v3TableDdlStatements.size)
+      .dropLast(
+        Stage4PoliticalEconomyPersistence.v3TableDdlStatements.size +
+          Stage6ExpansionPersistence.v4TableDdlStatements.size,
+      )
       .map { ddl ->
         if (ddl.contains("CREATE TABLE IF NOT EXISTS businesses")) {
           stripBusinessV3ColsRegex.replace(ddl, "")
@@ -1591,6 +1594,13 @@ class SqliteSaveRepositoryTest {
         "public_private_partnerships",
         "economic_policy_history",
         "economic_indicators",
+        "generation_records",
+        "family_secrets",
+        "criminal_records",
+        "vehicles",
+        "luxury_assets",
+        "school_clubs",
+        "deferred_events",
       ).forEach { table ->
         assertTrue("Expected migrated table '$table' to exist", conn.tableExists(table))
       }
@@ -2048,6 +2058,141 @@ class SqliteSaveRepositoryTest {
     assertEquals(stage4Snapshot.nationalizationRecords, reloaded.nationalizationRecords)
     assertEquals(stage4Snapshot.economicPolicyHistory, reloaded.economicPolicyHistory)
     assertEquals(stage4Snapshot.economicIndicators, reloaded.economicIndicators)
+  }
+
+  @Test
+  fun schemaV4PersistsDynastyCrimePrisonLifestyleFameClubsAndDeferredEvents() = runTest {
+    val slotId = "slot_stage6_v4"
+    val base = buildRichSnapshot(slotId = slotId)
+    val enriched = base.copy(
+      dynastyState = com.lifeverse.core.model.DynastyState(
+        generationNumber = 2,
+        dynastyName = "Mercer Lineage",
+        familyReputation = 82,
+        familyPrestige = 74,
+        totalLegacyWealthTransferred = 2_400_000L,
+        willStrategy = com.lifeverse.core.model.WillStrategy.DESIGNATED_HEIR,
+        ancestors = listOf(
+          com.lifeverse.core.model.GenerationRecord(
+            generationNumber = 1,
+            characterId = 99L,
+            fullName = "Founder Mercer",
+            birthYear = 1970,
+            deathYear = 2048,
+            lifespan = 78,
+            countryId = CountryIds.UNITED_STATES,
+            cityName = "New York",
+            peakOccupation = "Chief Architect",
+            peakNetWorth = 3_100_000L,
+            fameLevel = 42,
+            legacyHighlight = "Founded Studio",
+          )
+        ),
+        familySecrets = listOf(
+          com.lifeverse.core.model.FamilySecretRecord(
+            id = "sec_1",
+            title = "Hidden Trust Deed",
+            description = "Sealed family charter.",
+            severity = 3,
+            revealedYear = 2048,
+            isDiscovered = true,
+            isResolved = false,
+            reputationRisk = 12,
+          )
+        ),
+      ),
+      criminalProfile = com.lifeverse.core.model.CriminalProfile(
+        criminalRank = 2,
+        syndicateName = "Vanguard Cartel",
+        notoriety = 44,
+        criminalRecords = listOf(
+          com.lifeverse.core.model.CriminalRecordEntry(
+            id = 1L,
+            year = 2031,
+            category = com.lifeverse.core.model.CrimeCategory.PETTY_OFFENSE,
+            offenseTitle = "Street Hustle",
+            outcome = "Probation",
+            sentenceYears = 0,
+            fineAmount = 500L,
+          )
+        ),
+      ),
+      vehicles = listOf(
+        com.lifeverse.core.model.VehicleRecord(
+          id = 1L,
+          ownerCharId = base.player.id,
+          countryId = base.countryConfig.id,
+          name = "VoltAir Long-Range EV",
+          category = com.lifeverse.core.model.VehicleCategory.ELECTRIC,
+          purchasePrice = 46_000L,
+          currentValue = 41_400L,
+          conditionPct = 95,
+          annualMaintenanceCost = 750L,
+          prestigeBonus = 11,
+          purchasedYear = 2034,
+        )
+      ),
+      luxuryAssets = listOf(
+        com.lifeverse.core.model.LuxuryAssetRecord(
+          id = 1L,
+          ownerCharId = base.player.id,
+          name = "Geneva Mechanical Chronograph",
+          category = com.lifeverse.core.model.LuxuryAssetCategory.WATCH,
+          purchasePrice = 12_000L,
+          currentValue = 12_600L,
+          prestigeBonus = 8,
+          purchasedYear = 2035,
+        )
+      ),
+      fameProfile = com.lifeverse.core.model.FameProfile(
+        fameScore = 38,
+        followersCount = 24_500L,
+        publicApproval = 72,
+      ),
+      childhoodProfile = com.lifeverse.core.model.ChildhoodProfile(
+        clubs = listOf(
+          com.lifeverse.core.model.ClubMembership(
+            clubType = com.lifeverse.core.model.SchoolClubType.ROBOTICS,
+            stage = EducationStage.UNIVERSITY,
+            role = "Captain / President",
+            joinedYear = 2026,
+            competitionsWon = 3,
+          )
+        ),
+        teacherRapport = 84,
+        academicHonors = listOf("2028: Robotics Champion"),
+      ),
+      deferredEvents = listOf(
+        com.lifeverse.core.model.DeferredEventTrigger(
+          id = "def_1",
+          triggerYear = 2042,
+          eventId = "evt_return_mentor_venture",
+          category = EventCategory.FINANCE,
+          title = "Mentor Callback",
+          contextTag = "apprentice_weekends",
+          originSummary = "2030 bond",
+        )
+      ),
+      storyFlags = setOf("CHILDHOOD_MENTOR_BOND"),
+    )
+
+    repository.createNewSave(slotId, "DynastyV4", enriched).getOrThrow()
+    val loaded = repository.loadSnapshot(slotId, countryRepository).getOrThrow()
+
+    assertEquals(2, loaded.dynastyState.generationNumber)
+    assertEquals("Founder Mercer", loaded.dynastyState.ancestors.single().fullName)
+    assertEquals("Hidden Trust Deed", loaded.dynastyState.familySecrets.single().title)
+    assertEquals(2, loaded.criminalProfile.criminalRank)
+    assertEquals("Vanguard Cartel", loaded.criminalProfile.syndicateName)
+    assertEquals(1, loaded.criminalProfile.criminalRecords.size)
+    assertEquals("VoltAir Long-Range EV", loaded.vehicles.single().name)
+    assertEquals("Geneva Mechanical Chronograph", loaded.luxuryAssets.single().name)
+    assertEquals(38, loaded.fameProfile.fameScore)
+    assertEquals(24_500L, loaded.fameProfile.followersCount)
+    assertEquals(1, loaded.childhoodProfile.clubs.size)
+    assertEquals(3, loaded.childhoodProfile.clubs.single().competitionsWon)
+    assertEquals(setOf("CHILDHOOD_MENTOR_BOND"), loaded.storyFlags)
+    assertEquals("evt_return_mentor_venture", loaded.deferredEvents.single().eventId)
   }
 
   private fun buildRichSnapshot(slotId: String): GameSnapshot {

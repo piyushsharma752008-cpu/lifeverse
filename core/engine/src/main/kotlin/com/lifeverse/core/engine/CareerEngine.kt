@@ -1,5 +1,6 @@
 package com.lifeverse.core.engine
 
+import com.lifeverse.core.model.CareerWorkplaceState
 import com.lifeverse.core.model.CareerRecord
 import com.lifeverse.core.model.Character
 import com.lifeverse.core.model.CountryConfig
@@ -10,8 +11,10 @@ import com.lifeverse.core.model.EducationStage
 import com.lifeverse.core.model.EventCategory
 import com.lifeverse.core.model.ExamCatalog
 import com.lifeverse.core.model.GameSnapshot
+import com.lifeverse.core.model.InterviewQuestion
 import com.lifeverse.core.model.LifeEventRecord
 import com.lifeverse.core.model.MacroCycle
+import com.lifeverse.core.model.PendingInterviewSession
 import com.lifeverse.core.model.PensionPolicy
 import com.lifeverse.core.model.ProfessionCatalog
 import com.lifeverse.core.model.ProfessionDefinition
@@ -44,6 +47,14 @@ class CareerEngine(
       val minAge = if (profession.minEducation.rank <= EducationStage.SECONDARY.rank) 16 else 18
       if (!player.isAlive) {
         missing.add("Character is no longer alive.")
+      }
+      if (snapshot.prisonState.isIncarcerated) {
+        missing.add("Unavailable while incarcerated.")
+      }
+      if (snapshot.criminalProfile.hasActiveConvictionRecord &&
+        profession.sector in RESTRICTED_RECORD_SECTORS
+      ) {
+        missing.add("Restricted: unexpunged criminal conviction on record.")
       }
       if (age < minAge) {
         missing.add("Requires age $minAge+.")
@@ -148,6 +159,20 @@ class CareerEngine(
       reputation = (player.reputation + profession.reputationGain.coerceAtMost(4)).coerceIn(0, 100),
     )
 
+    val rng = DeterministicRng.fromState(snapshot.world.rngState)
+    val bossNames = listOf("Morgan Brooks", "Priya Nair", "Eleanor Vance", "David Mercer", "Sanjay Rao", "Hannah Abbott")
+    val rivalNames = listOf("Blake Sterling", "Nadia Kapoor", "Trevor Hayes", "Claire Bennett")
+    val workplace = CareerWorkplaceState(
+      bossName = rng.pick(bossNames),
+      bossRapport = 55 + (player.traits.charisma / 10),
+      colleagueHarmony = 60 + (player.traits.sociability / 12),
+      workplaceRivalName = rng.pick(rivalNames),
+      annualReviewRating = 3,
+      specialProjectsCompleted = 0,
+      warningCount = 0,
+      lastReviewSummary = "Onboarded cleanly into $employerName.",
+    )
+
     val seqNo = snapshot.world.nextSequenceNo
     val event = LifeEventRecord(
       id = seqNo,
@@ -163,9 +188,11 @@ class CareerEngine(
     )
 
     val updatedSnapshot = snapshot.copy(
-      world = snapshot.world.copy(nextSequenceNo = seqNo + 1L),
+      world = snapshot.world.copy(rngState = rng.snapshot(), nextSequenceNo = seqNo + 1L),
       player = updatedPlayer,
       careerHistory = updatedHistory + newCareer,
+      workplaceState = workplace,
+      pendingInterview = null,
       recentEvents = (snapshot.recentEvents + event).takeLast(SimulationEngine.MAX_RECENT_EVENTS),
       totalEventCount = snapshot.totalEventCount + 1,
     )
@@ -655,7 +682,401 @@ class CareerEngine(
       ProfessionSector.SPORTS -> "Athletic Club"
     }
 
+  /**
+   * Starts an interactive 3-question job interview before onboarding into [professionId].
+   */
+  fun startJobInterview(snapshot: GameSnapshot, professionId: String): EngineActionResult {
+    val eligibility = getProfessionEligibilities(snapshot).firstOrNull { it.profession.id == professionId }
+      ?: return EngineActionResult(snapshot, null, "Profession '$professionId' not found.", success = false)
+    if (!eligibility.isEligible) {
+      return EngineActionResult(snapshot, null, eligibility.missingRequirements.joinToString(" "), success = false)
+    }
+    val profession = eligibility.profession
+    val city = snapshot.countryConfig.findCity(snapshot.player.cityId)
+    val employerName = "${city.name} ${employerSuffix(profession.sector, snapshot.countryConfig.id)}"
+    val questions = buildInterviewQuestions(profession)
+    val session = PendingInterviewSession(
+      professionId = profession.id,
+      professionTitle = profession.title,
+      employerName = employerName,
+      localizedAnnualSalary = eligibility.localizedAnnualSalary,
+      questions = questions,
+      currentIndex = 0,
+      correctCount = 0,
+    )
+    return EngineActionResult(
+      snapshot = snapshot.copy(pendingInterview = session),
+      loggedEvent = null,
+      feedbackMessage = "Interview started with $employerName for ${profession.title}.",
+      success = true,
+    )
+  }
+
+  /**
+   * Answers the current question in [GameSnapshot.pendingInterview] and hires on final pass.
+   */
+  fun answerJobInterviewQuestion(snapshot: GameSnapshot, optionIndex: Int): EngineActionResult {
+    val session = snapshot.pendingInterview
+      ?: return EngineActionResult(snapshot, null, "No active interview in progress.", success = false)
+    val q = session.questions.getOrNull(session.currentIndex)
+      ?: return EngineActionResult(snapshot.copy(pendingInterview = null), null, "Interview already concluded.", success = false)
+
+    val isCorrect = optionIndex == q.bestOptionIndex
+    val nextCorrect = session.correctCount + if (isCorrect) 1 else 0
+    val nextIndex = session.currentIndex + 1
+
+    if (nextIndex < session.questions.size) {
+      val updatedSession = session.copy(currentIndex = nextIndex, correctCount = nextCorrect)
+      return EngineActionResult(
+        snapshot = snapshot.copy(pendingInterview = updatedSession),
+        loggedEvent = null,
+        feedbackMessage = if (isCorrect) "Strong answer! Moving to next interview question." else "Noted — advancing to next question.",
+        success = true,
+      )
+    }
+
+    // Final evaluation: pass if >=2/3 answers strong OR charisma/fame softens 1/3
+    val fameBonus = snapshot.fameProfile.fameScore >= 35
+    val charmPass = snapshot.player.traits.charisma >= 75
+    val passed = nextCorrect >= 2 || (nextCorrect == 1 && (fameBonus || charmPass))
+
+    val cleared = snapshot.copy(pendingInterview = null)
+    if (!passed) {
+      val date = snapshot.world.currentDate
+      val seqNo = snapshot.world.nextSequenceNo
+      val failEvent = LifeEventRecord(
+        id = seqNo,
+        sequenceNo = seqNo,
+        year = date.year,
+        month = date.month,
+        day = date.day,
+        category = EventCategory.CAREER,
+        title = "Interview Declined: ${session.professionTitle}",
+        description = "Completed interview at ${session.employerName} ($nextCorrect/${session.questions.size}), but another candidate was chosen.",
+      )
+      return EngineActionResult(
+        snapshot = cleared.copy(
+          world = cleared.world.copy(nextSequenceNo = seqNo + 1L),
+          player = cleared.player.copy(stress = (cleared.player.stress + 3).coerceIn(0, 100)),
+          recentEvents = (cleared.recentEvents + failEvent).takeLast(SimulationEngine.MAX_RECENT_EVENTS),
+          totalEventCount = cleared.totalEventCount + 1,
+        ),
+        loggedEvent = failEvent,
+        feedbackMessage = "Interview unsuccessful ($nextCorrect/${session.questions.size}). Try polishing skills or another role.",
+        success = false,
+      )
+    }
+
+    val hired = applyForProfession(cleared, session.professionId)
+    if (!hired.success) return hired
+    // Perfect 3/3 earns a +6% signing bonus / starting performance bump!
+    if (nextCorrect == session.questions.size) {
+      val signingBonus = (hired.snapshot.player.monthlyIncome * 0.5).roundToLong().coerceAtLeast(100L)
+      val boostedPlayer = hired.snapshot.player.copy(
+        cash = hired.snapshot.player.cash + signingBonus,
+        jobPerformance = (hired.snapshot.player.jobPerformance + 8).coerceIn(0, 100),
+      )
+      val currency = snapshot.countryConfig.currency
+      return hired.copy(
+        snapshot = hired.snapshot.copy(player = boostedPlayer),
+        feedbackMessage = "${hired.feedbackMessage} Nailed 3/3 interview questions (+${currency.format(signingBonus)} signing bonus)!",
+      )
+    }
+    return hired
+  }
+
+  /**
+   * Executes a profession-specific specialty action based on the player's current sector.
+   */
+  fun performSpecialtyWorkAction(snapshot: GameSnapshot): EngineActionResult {
+    val player = snapshot.player
+    val occId = player.occupationId
+    if (!player.isAlive || occId == null || snapshot.prisonState.isIncarcerated) {
+      return EngineActionResult(snapshot, null, "Requires an active job outside prison.", success = false)
+    }
+    val profession = professionCatalog.findProfession(occId)
+      ?: return EngineActionResult(snapshot, null, "Profession not found.", success = false)
+
+    val rng = DeterministicRng.fromState(snapshot.world.rngState)
+    val date = snapshot.world.currentDate
+    val wp = snapshot.workplaceState
+
+    val actionTitle = when (profession.sector) {
+      ProfessionSector.MEDICINE -> "Lead Clinical Case Conference"
+      ProfessionSector.LAW -> "Deliver Key Courtroom Argument"
+      ProfessionSector.TECHNOLOGY -> "Ship Critical Architecture Release"
+      ProfessionSector.SCIENCE -> "Publish Peer-Reviewed Breakthrough"
+      ProfessionSector.EDUCATION -> "Lead Honors Research Seminar"
+      ProfessionSector.FINANCE -> "Close Institutional Advisory Mandate"
+      ProfessionSector.PUBLIC_SERVICE -> "Draft Civic Implementation Brief"
+      ProfessionSector.MEDIA_ARTS -> "Headline Live Broadcast / Performance"
+      ProfessionSector.BUSINESS_CORP -> "Execute Cross-Division Turnaround"
+      ProfessionSector.TRADES_LOGISTICS -> "Lead Safety & Fleet Overhaul"
+      ProfessionSector.SPORTS -> "Clutch Championship Training & Match"
+    }
+
+    val perfGain = rng.nextInt(5, 10)
+    val fameGain = when (profession.sector) {
+      ProfessionSector.MEDIA_ARTS, ProfessionSector.SPORTS -> rng.nextInt(3, 7)
+      ProfessionSector.SCIENCE, ProfessionSector.PUBLIC_SERVICE, ProfessionSector.LAW -> rng.nextInt(1, 3)
+      else -> 0
+    }
+    val bonusPay = if (rng.chance(0.55)) {
+      (player.monthlyIncome * rng.nextInt(10, 25) / 100.0).roundToLong()
+    } else {
+      0L
+    }
+
+    val updatedWorkplace = wp.copy(
+      bossRapport = (wp.bossRapport + rng.nextInt(3, 7)).coerceIn(0, 100),
+      colleagueHarmony = (wp.colleagueHarmony + rng.nextInt(2, 5)).coerceIn(0, 100),
+      specialProjectsCompleted = wp.specialProjectsCompleted + 1,
+    )
+    val updatedPlayer = player.copy(
+      jobPerformance = (player.jobPerformance + perfGain).coerceIn(0, 100),
+      reputation = (player.reputation + 2).coerceIn(0, 100),
+      cash = player.cash + bonusPay,
+      stress = (player.stress + 3).coerceIn(0, 100),
+    )
+    val updatedFame = snapshot.fameProfile.copy(
+      fameScore = (snapshot.fameProfile.fameScore + fameGain).coerceIn(0, 100),
+      followersCount = snapshot.fameProfile.followersCount + fameGain * 180L,
+    )
+
+    val seqNo = snapshot.world.nextSequenceNo
+    val bonusText = if (bonusPay > 0L) " Earned ${snapshot.countryConfig.currency.format(bonusPay)} performance award." else ""
+    val event = LifeEventRecord(
+      id = seqNo,
+      sequenceNo = seqNo,
+      year = date.year,
+      month = date.month,
+      day = date.day,
+      category = EventCategory.CAREER,
+      title = actionTitle,
+      description = "Completed '$actionTitle' as ${player.occupationTitle} at ${player.employerName}.$bonusText",
+      deltaSummary = "Performance +$perfGain%" + if (fameGain > 0) ", Fame +$fameGain" else "",
+    )
+
+    return EngineActionResult(
+      snapshot = snapshot.copy(
+        world = snapshot.world.copy(rngState = rng.snapshot(), nextSequenceNo = seqNo + 1L),
+        player = updatedPlayer,
+        workplaceState = updatedWorkplace,
+        fameProfile = updatedFame,
+        recentEvents = (snapshot.recentEvents + event).takeLast(SimulationEngine.MAX_RECENT_EVENTS),
+        totalEventCount = snapshot.totalEventCount + 1,
+      ),
+      loggedEvent = event,
+      feedbackMessage = "$actionTitle completed!$bonusText",
+      success = true,
+    )
+  }
+
+  /**
+   * Builds workplace rapport with manager/colleagues or confronts a workplace rival.
+   */
+  fun interactWorkplace(snapshot: GameSnapshot, confrontRival: Boolean): EngineActionResult {
+    val player = snapshot.player
+    if (!player.isAlive || player.occupationId == null) {
+      return EngineActionResult(snapshot, null, "Need an active job for workplace interactions.", success = false)
+    }
+    val rng = DeterministicRng.fromState(snapshot.world.rngState)
+    val date = snapshot.world.currentDate
+    val wp = snapshot.workplaceState
+    val rival = wp.workplaceRivalName ?: "Alex Cole"
+    val boss = wp.bossName.ifBlank { "Department Lead" }
+
+    val (nextWp, nextPlayer, title, desc) = if (confrontRival) {
+      val win = rng.chance(0.45 + player.traits.charisma / 220.0 + player.jobPerformance / 250.0)
+      if (win) {
+        Quad(
+          wp.copy(bossRapport = (wp.bossRapport + 4).coerceIn(0, 100), colleagueHarmony = (wp.colleagueHarmony + 3).coerceIn(0, 100)),
+          player.copy(reputation = (player.reputation + 2).coerceIn(0, 100), stress = (player.stress - 2).coerceIn(0, 100)),
+          "Outmaneuvered Workplace Rival",
+          "Presented solid data when $rival challenged your project, earning respect from $boss.",
+        )
+      } else {
+        Quad(
+          wp.copy(colleagueHarmony = (wp.colleagueHarmony - 6).coerceIn(0, 100), warningCount = wp.warningCount + 1),
+          player.copy(stress = (player.stress + 5).coerceIn(0, 100), happiness = (player.happiness - 3).coerceIn(0, 100)),
+          "Tense Clashes at Office",
+          "Friction with $rival escalated in front of $boss, adding workplace tension.",
+        )
+      }
+    } else {
+      Quad(
+        wp.copy(bossRapport = (wp.bossRapport + rng.nextInt(5, 10)).coerceIn(0, 100), colleagueHarmony = (wp.colleagueHarmony + rng.nextInt(5, 9)).coerceIn(0, 100)),
+        player.copy(happiness = (player.happiness + 3).coerceIn(0, 100), stress = (player.stress - 3).coerceIn(0, 100)),
+        "Team Lunch & Alignment",
+        "Synced cleanly with $boss and teammates, lifting office morale.",
+      )
+    }
+
+    val seqNo = snapshot.world.nextSequenceNo
+    val event = LifeEventRecord(
+      id = seqNo,
+      sequenceNo = seqNo,
+      year = date.year,
+      month = date.month,
+      day = date.day,
+      category = EventCategory.CAREER,
+      title = title,
+      description = desc,
+    )
+    return EngineActionResult(
+      snapshot = snapshot.copy(
+        world = snapshot.world.copy(rngState = rng.snapshot(), nextSequenceNo = seqNo + 1L),
+        player = nextPlayer,
+        workplaceState = nextWp,
+        recentEvents = (snapshot.recentEvents + event).takeLast(SimulationEngine.MAX_RECENT_EVENTS),
+        totalEventCount = snapshot.totalEventCount + 1,
+      ),
+      loggedEvent = event,
+      feedbackMessage = desc,
+      success = true,
+    )
+  }
+
+  /**
+   * Conducts an annual workplace performance review: boosts pay/rating or issues warnings / dismissal if severe.
+   */
+  fun runPerformanceReview(snapshot: GameSnapshot): EngineActionResult {
+    val player = snapshot.player
+    val occId = player.occupationId
+    if (!player.isAlive || occId == null) {
+      return EngineActionResult(snapshot, null, "Need an active job for a performance review.", success = false)
+    }
+    val date = snapshot.world.currentDate
+    val wp = snapshot.workplaceState
+    val composite = (player.jobPerformance * 0.65 + wp.bossRapport * 0.25 + wp.colleagueHarmony * 0.10)
+    val rating = when {
+      composite >= 84 -> 5
+      composite >= 70 -> 4
+      composite >= 52 -> 3
+      composite >= 35 -> 2
+      else -> 1
+    }
+
+    val seqNo = snapshot.world.nextSequenceNo
+    if (rating == 1 && wp.warningCount >= 1) {
+      // Dismissal!
+      val oldTitle = player.occupationTitle
+      val updatedHistory = snapshot.careerHistory.map { if (it.isCurrent) it.copy(isCurrent = false, endYear = date.year) else it }
+      val dismissedPlayer = player.copy(
+        occupationId = null,
+        occupationTitle = "Unemployed",
+        employerName = "Independent",
+        monthlyIncome = 0L,
+        happiness = (player.happiness - 12).coerceIn(0, 100),
+        stress = (player.stress + 12).coerceIn(0, 100),
+        reputation = (player.reputation - 4).coerceIn(0, 100),
+      )
+      val event = LifeEventRecord(
+        id = seqNo,
+        sequenceNo = seqNo,
+        year = date.year,
+        month = date.month,
+        day = date.day,
+        category = EventCategory.CAREER,
+        title = "Dismissed from $oldTitle",
+        description = "Following consecutive poor reviews, ${player.employerName} terminated your position.",
+        isMajor = true,
+      )
+      return EngineActionResult(
+        snapshot = snapshot.copy(
+          world = snapshot.world.copy(nextSequenceNo = seqNo + 1L),
+          player = dismissedPlayer,
+          careerHistory = updatedHistory,
+          workplaceState = wp.copy(warningCount = wp.warningCount + 1, annualReviewRating = 1, lastReviewSummary = "Dismissed"),
+          recentEvents = (snapshot.recentEvents + event).takeLast(SimulationEngine.MAX_RECENT_EVENTS),
+          totalEventCount = snapshot.totalEventCount + 1,
+        ),
+        loggedEvent = event,
+        feedbackMessage = "Dismissed from $oldTitle due to poor review performance.",
+        success = true,
+      )
+    }
+
+    val nextWarnings = if (rating <= 2) wp.warningCount + 1 else (wp.warningCount - 1).coerceAtLeast(0)
+    val bonus = when (rating) {
+      5 -> (player.monthlyIncome * 0.75).roundToLong()
+      4 -> (player.monthlyIncome * 0.30).roundToLong()
+      else -> 0L
+    }
+    val summary = when (rating) {
+      5 -> "5/5 Exceeds Expectations (+${snapshot.countryConfig.currency.format(bonus)} bonus)"
+      4 -> "4/5 Strong Contributor (+${snapshot.countryConfig.currency.format(bonus)} bonus)"
+      3 -> "3/5 Meets Expectations"
+      2 -> "2/5 Needs Improvement (Warning issued)"
+      else -> "1/5 Critical Warning — Risk of Dismissal"
+    }
+    val event = LifeEventRecord(
+      id = seqNo,
+      sequenceNo = seqNo,
+      year = date.year,
+      month = date.month,
+      day = date.day,
+      category = EventCategory.CAREER,
+      title = "Annual Review: $rating/5 Stars",
+      description = "$summary at ${player.employerName}.",
+    )
+    return EngineActionResult(
+      snapshot = snapshot.copy(
+        world = snapshot.world.copy(nextSequenceNo = seqNo + 1L),
+        player = player.copy(cash = player.cash + bonus),
+        workplaceState = wp.copy(annualReviewRating = rating, warningCount = nextWarnings, lastReviewSummary = summary),
+        recentEvents = (snapshot.recentEvents + event).takeLast(SimulationEngine.MAX_RECENT_EVENTS),
+        totalEventCount = snapshot.totalEventCount + 1,
+      ),
+      loggedEvent = event,
+      feedbackMessage = summary,
+      success = true,
+    )
+  }
+
+  private fun buildInterviewQuestions(profession: ProfessionDefinition): List<InterviewQuestion> =
+    listOf(
+      InterviewQuestion(
+        prompt = "Why do you want to join as ${profession.title}?",
+        options = listOf(
+          "I just want high pay quickly.",
+          "I bring strong fundamentals in ${profession.sector.label} and long-term drive.",
+          "I had no other options available.",
+        ),
+        bestOptionIndex = 1,
+        statHint = "Demonstrates alignment & ambition",
+      ),
+      InterviewQuestion(
+        prompt = "How do you handle a high-stakes setback under tight deadlines?",
+        options = listOf(
+          "Break down the root cause, align stakeholders cleanly, and execute step-by-step.",
+          "Blame the previous team and wait for direction.",
+          "Rush an untested fix without reviewing risks.",
+        ),
+        bestOptionIndex = 0,
+        statHint = "Tests discipline & analytical poise",
+      ),
+      InterviewQuestion(
+        prompt = "Where do you aim to contribute in your first year in ${profession.sector.label}?",
+        options = listOf(
+          "Keep my head down and avoid new responsibilities.",
+          "Deliver reliable outcomes while elevating team execution.",
+          "Promise impossible targets to sound impressive.",
+        ),
+        bestOptionIndex = 1,
+        statHint = "Tests judgment & leadership",
+      ),
+    )
+
+  private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
   companion object {
+    private val RESTRICTED_RECORD_SECTORS = setOf(
+      ProfessionSector.PUBLIC_SERVICE,
+      ProfessionSector.LAW,
+      ProfessionSector.MEDICINE,
+      ProfessionSector.FINANCE,
+    )
     private val MED_KEYS = setOf("med", "medicine", "medical", "clinical", "mbbs", "md", "surgery", "nursing", "health")
     private val TECH_KEYS = setOf("computer", "software", "engineering", "tech", "data", "ai", "cyber")
     private val FIN_KEYS = setOf("finance", "accounting", "business", "economics", "mba", "banking")

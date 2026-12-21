@@ -65,6 +65,7 @@ import com.lifeverse.core.model.GameSnapshot
 import com.lifeverse.core.model.LifeEventRecord
 import com.lifeverse.core.model.PendingEventPrompt
 import com.lifeverse.core.model.SimDate
+import com.lifeverse.core.model.SuccessorCandidate
 import com.lifeverse.ui.theme.lifeverseColors
 
 /** Clean minimalist rounded card container used across all LIFEVERSE screens. */
@@ -214,13 +215,32 @@ fun CategoryBadge(
   modifier: Modifier = Modifier,
 ) {
   val accent = categoryAccentColor(category)
+  val emoji = when (category) {
+    EventCategory.LIFE_MILESTONE -> "\uD83C\uDFC6"
+    EventCategory.CHILDHOOD -> "\uD83E\uDDF8"
+    EventCategory.EDUCATION -> "\uD83C\uDF93"
+    EventCategory.CAREER -> "\uD83D\uDCBC"
+    EventCategory.FINANCE -> "\uD83D\uDCB0"
+    EventCategory.RELATIONSHIP -> "\u2764\uFE0F"
+    EventCategory.HEALTH -> "\uD83E\uDE7A"
+    EventCategory.POLITICAL -> "\uD83C\uDFDB\uFE0F"
+    EventCategory.ECONOMIC -> "\uD83D\uDCC8"
+    EventCategory.COUNTRY -> "\uD83C\uDF0D"
+    EventCategory.NEWS -> "\uD83D\uDCF0"
+    EventCategory.CRIME -> "\u2696\uFE0F"
+    EventCategory.PRISON -> "\uD83D\uDD12"
+    EventCategory.LIFESTYLE -> "\uD83D\uDE97"
+    EventCategory.FAME -> "\uD83C\uDF1F"
+    EventCategory.DYNASTY -> "\uD83C\uDF33"
+    EventCategory.RANDOM -> "\u26A1"
+  }
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(8.dp),
     color = accent.copy(alpha = 0.14f),
   ) {
     Text(
-      text = category.label,
+      text = "$emoji ${category.label}",
       modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
       style = MaterialTheme.typography.labelSmall,
       color = accent,
@@ -244,6 +264,11 @@ fun categoryAccentColor(category: EventCategory): Color {
     EventCategory.ECONOMIC -> semantic.wealth
     EventCategory.COUNTRY -> semantic.politicsGold
     EventCategory.NEWS -> semantic.happinessSky
+    EventCategory.CRIME -> MaterialTheme.colorScheme.error
+    EventCategory.PRISON -> MaterialTheme.colorScheme.error
+    EventCategory.LIFESTYLE -> semantic.wealth
+    EventCategory.FAME -> semantic.politicsGold
+    EventCategory.DYNASTY -> MaterialTheme.colorScheme.primary
     EventCategory.RANDOM -> semantic.happiness
   }
 }
@@ -484,7 +509,7 @@ fun AgeGroupCard(
           text = event.description,
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 3,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
         val choiceMade = event.choiceMade
@@ -735,10 +760,12 @@ private fun choiceLockReason(
   return if (missing.isEmpty()) null else "Locked • Requires ${missing.joinToString(", ")}"
 }
 
-/** End-of-life summary card rendered when `!player.isAlive`. */
+/** End-of-life summary card rendered when `!player.isAlive`, including multigenerational succession. */
 @Composable
 fun DeathSummaryCard(
   snapshot: GameSnapshot,
+  eligibleSuccessors: List<SuccessorCandidate> = emptyList(),
+  onContinueAsChild: (Long) -> Unit = {},
   onStartNewLife: () -> Unit,
   onBackToSlots: () -> Unit,
   modifier: Modifier = Modifier,
@@ -749,6 +776,7 @@ fun DeathSummaryCard(
   val finalAge = player.ageAt(snapshot.world.currentDate)
   val unlockedCount = snapshot.achievements.count { it.isUnlocked }
   val semantic = MaterialTheme.lifeverseColors
+  var showSuccessorPicker by remember { mutableStateOf(false) }
 
   SectionCard(
     modifier = modifier,
@@ -831,6 +859,17 @@ fun DeathSummaryCard(
     }
 
     Spacer(modifier = Modifier.height(16.dp))
+    if (eligibleSuccessors.isNotEmpty()) {
+      Button(
+        onClick = { showSuccessorPicker = true },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = semantic.wealth),
+      ) {
+        Text("Continue Dynasty as Child (${eligibleSuccessors.size} eligible)")
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+    }
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -851,6 +890,83 @@ fun DeathSummaryCard(
         Text("New Life")
       }
     }
+  }
+
+  if (showSuccessorPicker) {
+    AlertDialog(
+      onDismissRequest = { showSuccessorPicker = false },
+      title = {
+        Column {
+          Text("Choose Your Successor", style = MaterialTheme.typography.titleLarge)
+          Text(
+            text = "Continue Generation ${snapshot.dynastyState.generationNumber + 1} with inherited wealth, properties & businesses.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          eligibleSuccessors.forEach { child ->
+            Surface(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                  showSuccessorPicker = false
+                  onContinueAsChild(child.characterId)
+                },
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+              Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "${child.fullName} (Age ${child.age})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text = currency.format(child.estimatedInheritanceCash),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = semantic.wealth,
+                  )
+                }
+                Text(
+                  text = "${child.occupationTitle} • Bond ${child.closeness}% • ${child.maritalStatus.label}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (child.willInheritBusinessesCount > 0 || child.willInheritPropertiesCount > 0 || child.willInheritVehiclesCount > 0) {
+                  Text(
+                    text = "Inherits: ${child.willInheritBusinessesCount} biz, ${child.willInheritPropertiesCount} prop, ${child.willInheritVehiclesCount} car(s)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                }
+                if (child.hasDisputeRisk && child.disputeNote.isNotBlank()) {
+                  Text(
+                    text = child.disputeNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                  )
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { showSuccessorPicker = false }) {
+          Text("Cancel")
+        }
+      },
+    )
   }
 }
 

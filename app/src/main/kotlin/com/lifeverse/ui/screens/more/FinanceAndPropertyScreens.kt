@@ -43,6 +43,7 @@ import com.lifeverse.core.model.FinancialAccount
 import com.lifeverse.core.model.GameSnapshot
 import com.lifeverse.core.model.InvestmentOption
 import com.lifeverse.core.model.LoanRecord
+import com.lifeverse.core.model.PropertyInteriorStyle
 import com.lifeverse.core.model.PropertyRecord
 import com.lifeverse.ui.components.AmountSelectionDialog
 import com.lifeverse.ui.components.ConfirmActionDialog
@@ -519,6 +520,8 @@ fun PropertiesSubScreen(
     snapshot.properties.sumOf { it.monthlyRentIncome }
   }
   var sellTarget by remember { mutableStateOf<PropertyRecord?>(null) }
+  var customizeTarget by remember { mutableStateOf<PropertyRecord?>(null) }
+  val exchange = currency.usdExchangeRate.coerceAtLeast(0.5)
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
@@ -568,6 +571,11 @@ fun PropertiesSubScreen(
                 text = if (isRented) "Rented (+${currency.format(prop.monthlyRentIncome)}/mo)" else "Owner-Occupied / Vacant",
                 accentColor = if (isRented) semantic.health else MaterialTheme.colorScheme.primary,
               )
+              Spacer(modifier = Modifier.height(4.dp))
+              StatusBadgePill(
+                text = prop.interiorStyle.label,
+                accentColor = semantic.reputation,
+              )
             }
             CurrencyPill(formattedAmount = currency.format(prop.currentValue))
           }
@@ -606,6 +614,15 @@ fun PropertiesSubScreen(
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
               ) {
                 Text("Renovate", maxLines = 1)
+              }
+              OutlinedButton(
+                onClick = { customizeTarget = prop },
+                enabled = !isBusy,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+              ) {
+                Text("Interior", maxLines = 1)
               }
               Button(
                 onClick = { sellTarget = prop },
@@ -713,6 +730,48 @@ fun PropertiesSubScreen(
         callbacks.onSellProperty(prop.id)
       },
       onDismiss = { sellTarget = null },
+    )
+  }
+
+  customizeTarget?.let { prop ->
+    AlertDialog(
+      onDismissRequest = { customizeTarget = null },
+      title = { Text("Customize Interior: ${prop.title}", style = MaterialTheme.typography.titleLarge) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Current style: ${prop.interiorStyle.label}. Upgrade interiors to raise property value and rental income.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          PropertyInteriorStyle.entries.forEach { style ->
+            val cost = (style.upgradeUsdCost * exchange).toLong()
+            val selected = prop.interiorStyle == style
+            OutlinedButton(
+              onClick = {
+                customizeTarget = null
+                callbacks.onCustomizePropertyInterior(prop.id, style)
+              },
+              enabled = !isBusy && !selected && player.cash >= cost,
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Text(style.label)
+                Text(if (selected) "Active" else if (cost == 0L) "Base" else currency.format(cost))
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { customizeTarget = null }) {
+          Text("Close")
+        }
+      },
     )
   }
 }

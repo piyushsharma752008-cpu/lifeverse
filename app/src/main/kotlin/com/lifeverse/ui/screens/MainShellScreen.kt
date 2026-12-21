@@ -76,10 +76,14 @@ fun MainShellScreen(
   onDismissExamResult: () -> Unit,
   onStartNewLife: () -> Unit,
   onBackToSlots: () -> Unit,
+  onContinueAsChild: (Long) -> Unit = {},
+  onAnswerInterview: (Int) -> Unit = {},
   onThemeModeChange: (ThemeMode) -> Unit,
   onSaveNow: () -> Unit,
   onRunIntegrityCheck: () -> Unit,
   onRestoreBackup: () -> Unit,
+  onCheckForUpdate: () -> Unit = {},
+  onDownloadUpdate: () -> Unit = {},
   onDismissError: () -> Unit,
   onDismissStatus: () -> Unit,
   onDismissHealthReport: () -> Unit,
@@ -140,7 +144,7 @@ fun MainShellScreen(
         title = {
           if (activeGame.selectedTab == MainTab.MORE && activeSub != null) {
             Column {
-              Text(text = activeSub.title, style = MaterialTheme.typography.titleLarge)
+              Text(text = "${activeSub.emoji} ${activeSub.title}", style = MaterialTheme.typography.titleLarge)
               Text(
                 text = activeSub.subtitle,
                 style = MaterialTheme.typography.labelSmall,
@@ -171,7 +175,7 @@ fun MainShellScreen(
         },
         actions = {
           CurrencyPill(
-            formattedAmount = snapshot.countryConfig.currency.format(player.netWorth()),
+            formattedAmount = snapshot.countryConfig.currency.format(snapshot.totalComprehensiveWealth()),
             modifier = Modifier.padding(end = 12.dp),
           )
         },
@@ -182,17 +186,10 @@ fun MainShellScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
       ) {
         MainTab.entries.forEach { tab ->
-          val icon = when (tab) {
-            MainTab.LIFE -> Icons.Filled.Home
-            MainTab.PROFILE -> Icons.Filled.Person
-            MainTab.CAREER -> Icons.Filled.Build
-            MainTab.POLITICS -> Icons.Filled.Star
-            MainTab.MORE -> Icons.Filled.Menu
-          }
           NavigationBarItem(
             selected = activeGame.selectedTab == tab,
             onClick = { onSelectTab(tab) },
-            icon = { Icon(imageVector = icon, contentDescription = tab.label) },
+            icon = { Text(text = tab.emoji, style = MaterialTheme.typography.titleLarge) },
             label = { Text(tab.label, maxLines = 1) },
           )
         }
@@ -239,9 +236,15 @@ fun MainShellScreen(
           onLoadMoreEvents = onLoadMoreEvents,
           onStartNewLife = onStartNewLife,
           onBackToSlots = onBackToSlots,
+          eligibleSuccessors = activeGame.eligibleSuccessors,
+          onContinueAsChild = onContinueAsChild,
+          onOpenCrimePrison = { onOpenMoreSubScreen(MoreSubScreen.CRIME_PRISON) },
         )
 
-        MainTab.PROFILE -> ProfileScreen(snapshot = snapshot)
+        MainTab.PROFILE -> ProfileScreen(
+          snapshot = snapshot,
+          activeLifePaths = activeGame.activeLifePaths,
+        )
 
         MainTab.CAREER -> CareerScreen(
           activeGame = activeGame,
@@ -282,6 +285,11 @@ fun MainShellScreen(
                 onSaveNow = onSaveNow,
                 onRunIntegrityCheck = onRunIntegrityCheck,
                 onRestoreBackup = onRestoreBackup,
+                appUpdateState = uiState.appUpdateState,
+                appVersionCode = uiState.appVersionCode,
+                appVersionName = uiState.appVersionName,
+                onCheckForUpdate = onCheckForUpdate,
+                onDownloadUpdate = onDownloadUpdate,
                 onExitToSaveSlots = onBackToSlots,
               )
             }
@@ -327,6 +335,15 @@ fun MainShellScreen(
     EventInspectionDialog(
       event = event,
       onDismiss = { onInspectEvent(null) },
+    )
+  }
+
+  // Interactive Job Interview Dialog
+  snapshot.pendingInterview?.let { interview ->
+    JobInterviewDialog(
+      session = interview,
+      isBusy = uiState.isLoading,
+      onSelectOption = onAnswerInterview,
     )
   }
 }

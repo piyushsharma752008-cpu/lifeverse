@@ -38,6 +38,7 @@ import com.lifeverse.core.model.PersonalityTraits
 import com.lifeverse.core.model.PoliticalCampaignState
 import com.lifeverse.core.model.PoliticalParty
 import com.lifeverse.core.model.PoliticalProfile
+import com.lifeverse.core.model.PropertyInteriorStyle
 import com.lifeverse.core.model.PropertyRecord
 import com.lifeverse.core.model.RelationshipRecord
 import com.lifeverse.core.model.RelationshipType
@@ -196,6 +197,7 @@ internal object SlotTablePersistence {
       bindBuyoutOffer(this, o)
     }
     Stage4PoliticalEconomyPersistence.syncStage4Tables(conn, snapshot)
+    Stage6ExpansionPersistence.syncStage6Tables(conn, snapshot)
   }
 
   fun readFullSnapshot(
@@ -304,6 +306,7 @@ internal object SlotTablePersistence {
     val lastAgeUpDurationMs = readMetaValue(conn, LifeverseSchema.META_KEY_LAST_AGE_UP_MS)
       ?.toLongOrNull() ?: 0L
     val stage4 = Stage4PoliticalEconomyPersistence.readStage4Data(conn)
+    val stage6 = Stage6ExpansionPersistence.readStage6Data(conn)
 
     return GameSnapshot(
       world = world,
@@ -361,6 +364,16 @@ internal object SlotTablePersistence {
       nationalizationRecords = stage4.nationalizationRecords,
       economicPolicyHistory = stage4.economicPolicyHistory,
       economicIndicators = stage4.economicIndicators,
+      dynastyState = stage6.dynastyState,
+      criminalProfile = stage6.criminalProfile,
+      prisonState = stage6.prisonState,
+      fameProfile = stage6.fameProfile,
+      vehicles = stage6.vehicles,
+      luxuryAssets = stage6.luxuryAssets,
+      childhoodProfile = stage6.childhoodProfile,
+      workplaceState = stage6.workplaceState,
+      deferredEvents = stage6.deferredEvents,
+      storyFlags = stage6.storyFlags,
     )
   }
 
@@ -844,6 +857,9 @@ internal object SlotTablePersistence {
     stmt.bindLong(11, p.monthlyRentIncome)
     stmt.bindInt(12, p.conditionPct)
     stmt.bindInt(13, p.purchasedYear)
+    stmt.bindText(14, p.interiorStyle.name)
+    stmt.bindBooleanInt(15, p.isPrimaryResidence)
+    stmt.bindInt(16, p.lifestylePrestige)
   }
 
   private fun bindAccount(stmt: SQLiteStatement, a: FinancialAccount) {
@@ -948,6 +964,10 @@ internal object SlotTablePersistence {
     stmt.bindText(13, n.lifeGoal)
     stmt.bindText(14, n.personalitySummary)
     stmt.bindText(15, n.lastLifeUpdate)
+    stmt.bindText(16, n.temperament)
+    stmt.bindInt(17, n.ambitionScore)
+    stmt.bindText(18, n.memoriesSummary)
+    stmt.bindBooleanInt(19, n.schoolOrigin)
   }
 
   private fun bindDiplomacy(stmt: SQLiteStatement, d: DiplomacyRelation) {
@@ -1194,6 +1214,9 @@ internal object SlotTablePersistence {
     monthlyRentIncome = stmt.getLong(10),
     conditionPct = stmt.getInt(11),
     purchasedYear = stmt.getInt(12),
+    interiorStyle = stmt.getEnum(13, PropertyInteriorStyle.BASIC),
+    isPrimaryResidence = stmt.getBooleanInt(14),
+    lifestylePrestige = stmt.getInt(15),
   )
 
   private fun readAccount(stmt: SQLiteStatement): FinancialAccount = FinancialAccount(
@@ -1298,6 +1321,10 @@ internal object SlotTablePersistence {
     lifeGoal = stmt.getText(12),
     personalitySummary = stmt.getText(13),
     lastLifeUpdate = stmt.getText(14),
+    temperament = stmt.getText(15),
+    ambitionScore = stmt.getInt(16),
+    memoriesSummary = stmt.getText(17),
+    schoolOrigin = stmt.getBooleanInt(18),
   )
 
   private fun readDiplomacy(stmt: SQLiteStatement): DiplomacyRelation = DiplomacyRelation(
@@ -1784,8 +1811,9 @@ internal object SlotTablePersistence {
     INSERT INTO properties (
       id, owner_char_id, country_id, city_id, property_type, title,
       purchase_price, current_value, mortgage_remaining, monthly_payment,
-      monthly_rent_income, condition_pct, purchased_year
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      monthly_rent_income, condition_pct, purchased_year,
+      interior_style, is_primary_residence, lifestyle_prestige
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       owner_char_id = excluded.owner_char_id,
       country_id = excluded.country_id,
@@ -1798,13 +1826,17 @@ internal object SlotTablePersistence {
       monthly_payment = excluded.monthly_payment,
       monthly_rent_income = excluded.monthly_rent_income,
       condition_pct = excluded.condition_pct,
-      purchased_year = excluded.purchased_year
+      purchased_year = excluded.purchased_year,
+      interior_style = excluded.interior_style,
+      is_primary_residence = excluded.is_primary_residence,
+      lifestyle_prestige = excluded.lifestyle_prestige
   """.trimIndent()
 
   private val SELECT_PROPERTIES_SQL = """
     SELECT id, owner_char_id, country_id, city_id, property_type, title,
            purchase_price, current_value, mortgage_remaining, monthly_payment,
-           monthly_rent_income, condition_pct, purchased_year
+           monthly_rent_income, condition_pct, purchased_year,
+           interior_style, is_primary_residence, lifestyle_prestige
     FROM properties
     ORDER BY id ASC
   """.trimIndent()
@@ -2007,8 +2039,9 @@ internal object SlotTablePersistence {
     INSERT INTO npc_details (
       character_id, full_name, gender, birth_year, age, is_alive,
       country_id, city_id, occupation_title, annual_income, net_worth,
-      marital_status, life_goal, personality_summary, last_life_update
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      marital_status, life_goal, personality_summary, last_life_update,
+      temperament, ambition_score, memories_summary, school_origin
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(character_id) DO UPDATE SET
       full_name = excluded.full_name,
       gender = excluded.gender,
@@ -2023,13 +2056,18 @@ internal object SlotTablePersistence {
       marital_status = excluded.marital_status,
       life_goal = excluded.life_goal,
       personality_summary = excluded.personality_summary,
-      last_life_update = excluded.last_life_update
+      last_life_update = excluded.last_life_update,
+      temperament = excluded.temperament,
+      ambition_score = excluded.ambition_score,
+      memories_summary = excluded.memories_summary,
+      school_origin = excluded.school_origin
   """.trimIndent()
 
   private val SELECT_NPC_DETAILS_SQL = """
     SELECT character_id, full_name, gender, birth_year, age, is_alive,
            country_id, city_id, occupation_title, annual_income, net_worth,
-           marital_status, life_goal, personality_summary, last_life_update
+           marital_status, life_goal, personality_summary, last_life_update,
+           temperament, ambition_score, memories_summary, school_origin
     FROM npc_details
     ORDER BY character_id ASC
   """.trimIndent()

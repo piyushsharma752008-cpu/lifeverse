@@ -15,6 +15,11 @@ enum class EventCategory(val label: String) {
   ECONOMIC("Economy"),
   COUNTRY("National"),
   NEWS("News"),
+  CRIME("Crime & Court"),
+  PRISON("Prison"),
+  LIFESTYLE("Lifestyle"),
+  FAME("Fame & Media"),
+  DYNASTY("Dynasty"),
   RANDOM("Life Event"),
 }
 
@@ -52,6 +57,12 @@ data class EventConsequence(
   val publicTrustDelta: Int = 0,
   val politicalReputationDelta: Int = 0,
   val politicalConnectionsDelta: Int = 0,
+  val fameDelta: Int = 0,
+  val notorietyDelta: Int = 0,
+  val heatDelta: Int = 0,
+  val setStoryFlag: String? = null,
+  val scheduleDeferredEventId: String? = null,
+  val deferredDelayYears: Int = 0,
   val outcomeLog: String,
   val newsHeadline: String? = null,
 )
@@ -82,6 +93,12 @@ data class EventCondition(
   val minIntelligence: Int? = null,
   val minCharisma: Int? = null,
   val minRiskTolerance: Int? = null,
+  val requiresPrison: Boolean? = null,
+  val minFame: Int? = null,
+  val minCriminalRank: Int? = null,
+  val minGeneration: Int? = null,
+  val requiredStoryFlags: Set<String> = emptySet(),
+  val excludedStoryFlags: Set<String> = emptySet(),
 )
 
 @Serializable
@@ -105,6 +122,11 @@ data class EventEvalContext(
   val country: CountryConfig,
   val triggeredEventIds: Set<String>,
   val recentCategories: List<EventCategory>,
+  val fameLevel: Int = 0,
+  val criminalRank: Int = 0,
+  val isIncarcerated: Boolean = false,
+  val generationNumber: Int = 1,
+  val storyFlags: Set<String> = emptySet(),
 )
 
 @Serializable
@@ -239,4 +261,26 @@ data class GameSnapshot(
   val nationalizationRecords: List<NationalizationRecord> = emptyList(),
   val economicPolicyHistory: List<EconomicPolicyHistoryEntry> = emptyList(),
   val economicIndicators: List<EconomicIndicatorSnapshot> = emptyList(),
-)
+  val dynastyState: DynastyState = DynastyState(),
+  val criminalProfile: CriminalProfile = CriminalProfile(),
+  val prisonState: PrisonState = PrisonState(),
+  val fameProfile: FameProfile = FameProfile(),
+  val vehicles: List<VehicleRecord> = emptyList(),
+  val luxuryAssets: List<LuxuryAssetRecord> = emptyList(),
+  val childhoodProfile: ChildhoodProfile = ChildhoodProfile(),
+  val workplaceState: CareerWorkplaceState = CareerWorkplaceState(),
+  val pendingInterview: PendingInterviewSession? = null,
+  val deferredEvents: List<DeferredEventTrigger> = emptyList(),
+  val storyFlags: Set<String> = emptySet(),
+) {
+  /** Computes active net worth including real estate equity, vehicles, luxury assets, and businesses. */
+  fun totalComprehensiveWealth(): Long {
+    val propertyEquity = properties.sumOf { (it.currentValue - it.mortgageRemaining).coerceAtLeast(0L) }
+    val vehicleValue = vehicles.sumOf { it.currentValue }
+    val luxuryValue = luxuryAssets.sumOf { it.currentValue }
+    val businessEquity = businesses
+      .filter { it.status == "ACTIVE" }
+      .sumOf { (it.valuation * (it.ownershipPct / 100.0)).toLong() }
+    return player.netWorth() + propertyEquity + vehicleValue + luxuryValue + businessEquity
+  }
+}

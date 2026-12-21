@@ -18,6 +18,7 @@ import com.lifeverse.core.model.PoliticalEconomyCatalog
 import com.lifeverse.core.model.ProfessionCatalog
 import com.lifeverse.core.model.SaveRepository
 import com.lifeverse.ui.LifeverseViewModel
+import com.lifeverse.update.AppUpdateManager
 import java.io.File
 
 /**
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     politicalEconomyCatalog,
   )
   val themePrefs: ThemePreferenceStore = ThemePrefs(appContext)
+  val appUpdateManager: AppUpdateManager = AppUpdateManager(appContext)
 
   fun viewModelFactory(): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
@@ -57,6 +59,7 @@ class AppContainer(context: Context) {
           themePrefs = themePrefs,
           examCatalog = examCatalog,
           professionCatalog = professionCatalog,
+          appUpdateManager = appUpdateManager,
         ) as T
       }
       throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

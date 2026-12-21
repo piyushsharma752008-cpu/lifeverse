@@ -57,6 +57,7 @@ import com.lifeverse.core.model.ExamCategory
 import com.lifeverse.core.model.ExamDefinition
 import com.lifeverse.core.model.ExamRecord
 import com.lifeverse.core.model.ProfessionSector
+import com.lifeverse.core.model.SchoolClubType
 import com.lifeverse.ui.CareerSubTab
 import com.lifeverse.ui.LifeverseScreen
 import com.lifeverse.ui.components.ConfirmActionDialog
@@ -254,6 +255,20 @@ private fun CareerJobsTab(
               Text("Work Harder")
             }
             OutlinedButton(
+              onClick = callbacks.onPerformSpecialtyWorkAction,
+              enabled = !isBusy && hasActiveJob && !snapshot.prisonState.isIncarcerated,
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Specialty Task")
+            }
+            OutlinedButton(
+              onClick = callbacks.onRunPerformanceReview,
+              enabled = !isBusy && hasActiveJob,
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Annual Review")
+            }
+            OutlinedButton(
               onClick = callbacks.onRequestRaiseOrPromotion,
               enabled = !isBusy && hasActiveJob,
               shape = RoundedCornerShape(10.dp),
@@ -281,6 +296,55 @@ private fun CareerJobsTab(
               shape = RoundedCornerShape(10.dp),
             ) {
               Text("Retire")
+            }
+          }
+        }
+      }
+    }
+
+    // Workplace Dynamics (Manager, Colleagues & Rivals)
+    if (hasActiveJob && player.isAlive) {
+      item {
+        val wp = snapshot.workplaceState
+        SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+          SectionHeader(
+            title = "Workplace Dynamics",
+            trailing = "Review ${wp.annualReviewRating}/5 • ${wp.warningCount} warns",
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = "Manager: ${wp.bossName.ifBlank { "Department Lead" }} • Rival: ${wp.workplaceRivalName ?: "Office Competitor"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (wp.lastReviewSummary.isNotBlank()) {
+            Text(
+              text = wp.lastReviewSummary,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          StatProgressBar("Manager Rapport", wp.bossRapport, semantic.health)
+          Spacer(modifier = Modifier.height(6.dp))
+          StatProgressBar("Colleague Harmony", wp.colleagueHarmony, MaterialTheme.colorScheme.primary)
+          Spacer(modifier = Modifier.height(10.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+              onClick = { callbacks.onInteractWorkplace(false) },
+              enabled = !isBusy,
+              modifier = Modifier.weight(1f),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Team Lunch", maxLines = 1)
+            }
+            OutlinedButton(
+              onClick = { callbacks.onInteractWorkplace(true) },
+              enabled = !isBusy,
+              modifier = Modifier.weight(1f),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Confront Rival", maxLines = 1)
             }
           }
         }
@@ -452,7 +516,7 @@ private fun CareerJobsTab(
           examCatalogById = activeGame.allCatalogExams.associateBy { it.id },
           playerAlive = player.isAlive,
           isBusy = isBusy,
-          onApply = { callbacks.onApplyForProfession(item.profession.id) },
+          onApply = { callbacks.onStartJobInterview(item.profession.id) },
           onGoToExams = { callbacks.onSelectCareerTab(CareerSubTab.EXAMS) },
         )
       }
@@ -652,6 +716,66 @@ private fun CareerEducationTab(
                 text = if (edu.completed) "Graduated" else "Enrolled",
                 accentColor = if (edu.completed) semantic.health else MaterialTheme.colorScheme.primary,
               )
+            }
+          }
+        }
+      }
+    }
+
+    // School Clubs, Campus Societies & Teacher Mentorship
+    if (player.isAlive) {
+      item {
+        val childhood = snapshot.childhoodProfile
+        val activeClubs = childhood.clubs.filter { it.isActive }
+        SectionCard {
+          SectionHeader(
+            title = "School & Campus Clubs",
+            trailing = "Teacher Rapport ${childhood.teacherRapport}%",
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          if (childhood.academicHonors.isNotEmpty()) {
+            Text(
+              text = "Honors: ${childhood.academicHonors.joinToString(" • ")}",
+              style = MaterialTheme.typography.labelSmall,
+              color = semantic.politicsGold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+          }
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SchoolClubType.entries.forEach { club ->
+              val joined = activeClubs.firstOrNull { it.clubType == club }
+              OutlinedButton(
+                onClick = {
+                  if (joined == null) callbacks.onJoinSchoolClub(club)
+                  else callbacks.onCompeteInSchoolClub(club)
+                },
+                enabled = !isBusy,
+                shape = RoundedCornerShape(10.dp),
+              ) {
+                Text(if (joined == null) "+ ${club.label}" else "${club.label} (${joined.competitionsWon}W)")
+              }
+            }
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+              onClick = { callbacks.onMeetSchoolPeerOrMentor(false) },
+              enabled = !isBusy,
+              modifier = Modifier.weight(1f),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Mentor / Peer", maxLines = 1)
+            }
+            OutlinedButton(
+              onClick = { callbacks.onMeetSchoolPeerOrMentor(true) },
+              enabled = !isBusy,
+              modifier = Modifier.weight(1f),
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text("Campus Rival", maxLines = 1)
             }
           }
         }

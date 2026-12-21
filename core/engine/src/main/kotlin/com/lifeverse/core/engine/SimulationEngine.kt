@@ -22,11 +22,16 @@ import com.lifeverse.core.model.CharacterCreationRequest
 import com.lifeverse.core.model.CountryConfig
 import com.lifeverse.core.model.CountryIds
 import com.lifeverse.core.model.CountryRepository
+import com.lifeverse.core.model.CrimeActionDefinition
+import com.lifeverse.core.model.DefenseCounselTier
+import com.lifeverse.core.model.DeferredEventTrigger
 import com.lifeverse.core.model.DeterministicRng
+import com.lifeverse.core.model.DynastyState
 import com.lifeverse.core.model.EducationRecord
 import com.lifeverse.core.model.EducationStage
 import com.lifeverse.core.model.EventCategory
 import com.lifeverse.core.model.EventChoice
+import com.lifeverse.core.model.EventConsequence
 import com.lifeverse.core.model.EventDefinition
 import com.lifeverse.core.model.EventEvalContext
 import com.lifeverse.core.model.EventRepository
@@ -34,17 +39,24 @@ import com.lifeverse.core.model.ExamCatalog
 import com.lifeverse.core.model.ExamDefinition
 import com.lifeverse.core.model.GameSnapshot
 import com.lifeverse.core.model.LifeEventRecord
+import com.lifeverse.core.model.LifePathType
 import com.lifeverse.core.model.NewsItem
 import com.lifeverse.core.model.PendingEventPrompt
 import com.lifeverse.core.model.PoliticalProfile
+import com.lifeverse.core.model.PrisonJobType
+import com.lifeverse.core.model.PrisonProgramType
 import com.lifeverse.core.model.ProfessionCatalog
+import com.lifeverse.core.model.PropertyInteriorStyle
 import com.lifeverse.core.model.PropertyRecord
 import com.lifeverse.core.model.RelationshipRecord
 import com.lifeverse.core.model.RelationshipType
 import com.lifeverse.core.model.SaveRepository
+import com.lifeverse.core.model.SchoolClubType
 import com.lifeverse.core.model.SimDate
 import com.lifeverse.core.model.SocialPost
 import com.lifeverse.core.model.StartingScenario
+import com.lifeverse.core.model.SuccessorCandidate
+import com.lifeverse.core.model.WillStrategy
 import com.lifeverse.core.model.WorldState
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToLong
@@ -84,6 +96,10 @@ class SimulationEngine(
   private val subsidyEngine = SubsidyEngine(politicalEconomyCatalog, budgetEngine)
   private val ownershipTransitionEngine = OwnershipTransitionEngine(politicalEconomyCatalog, budgetEngine)
   private val economicConsequenceEngine = EconomicConsequenceEngine(budgetEngine)
+  private val childhoodEducationEngine = ChildhoodEducationEngine()
+  private val crimeAndPrisonEngine = CrimeAndPrisonEngine()
+  private val lifestyleAndFameEngine = LifestyleAndFameEngine()
+  private val generationalEngine = GenerationalEngine()
 
   /**
    * Initializes a brand-new life simulation [GameSnapshot] deterministically from [request].
@@ -171,6 +187,12 @@ class SimulationEngine(
       lastAgeUpDurationMs = 0L,
       npcDetails = npcDetails,
       diplomacyRelations = diplomacyRelations,
+      dynastyState = DynastyState(
+        generationNumber = 1,
+        dynastyName = "${player.fullName.substringAfterLast(" ")} Lineage",
+        familyReputation = player.reputation,
+        familyPrestige = 10 + request.economicTier.prestigeBonus / 2,
+      ),
     )
     return ensurePoliticalEconomySeeded(initialSnapshot)
   }
@@ -222,6 +244,16 @@ class SimulationEngine(
     var currentTriggeredIds = snapshot.triggeredEventIds
     var currentPendingEvent: PendingEventPrompt? = null
     var currentStage4 = ensurePoliticalEconomySeeded(snapshot)
+    var currentDynasty = snapshot.dynastyState
+    var currentCriminal = snapshot.criminalProfile
+    var currentPrison = snapshot.prisonState
+    var currentFame = snapshot.fameProfile
+    var currentVehicles = snapshot.vehicles
+    var currentLuxury = snapshot.luxuryAssets
+    var currentChildhood = snapshot.childhoodProfile
+    var currentWorkplace = snapshot.workplaceState
+    var currentDeferred = snapshot.deferredEvents
+    var currentStoryFlags = snapshot.storyFlags
 
     val generatedEvents = mutableListOf<LifeEventRecord>()
     val generatedNews = mutableListOf<NewsItem>()
@@ -279,64 +311,66 @@ class SimulationEngine(
         break
       }
 
-      // 2. School progression & life milestones
-      val timeOutcome = timeEngine.processAnnualProgression(
-        player = currentPlayer,
-        previousAge = previousAge,
-        newAge = newAge,
-        currentDate = nextDate,
-        country = snapshot.countryConfig,
-        educationHistory = currentEdu,
-        careerHistory = currentCareer,
-        rng = rng,
-      )
-      currentPlayer = timeOutcome.updatedPlayer
-      currentEdu = timeOutcome.updatedEducationHistory
-      currentCareer = timeOutcome.updatedCareerHistory
-      for (milestone in timeOutcome.milestones) {
-        generatedEvents.add(
-          LifeEventRecord(
-            id = nextSeq,
-            sequenceNo = nextSeq++,
-            year = nextDate.year,
-            month = nextDate.month,
-            day = nextDate.day,
-            category = milestone.category,
-            title = milestone.title,
-            description = milestone.description,
-            isMajor = milestone.isMajor,
-            isPolitical = milestone.isPolitical,
-          )
+      // 2. School progression & life milestones (paused during prison)
+      if (!currentPrison.isIncarcerated) {
+        val timeOutcome = timeEngine.processAnnualProgression(
+          player = currentPlayer,
+          previousAge = previousAge,
+          newAge = newAge,
+          currentDate = nextDate,
+          country = snapshot.countryConfig,
+          educationHistory = currentEdu,
+          careerHistory = currentCareer,
+          rng = rng,
         )
-      }
+        currentPlayer = timeOutcome.updatedPlayer
+        currentEdu = timeOutcome.updatedEducationHistory
+        currentCareer = timeOutcome.updatedCareerHistory
+        for (milestone in timeOutcome.milestones) {
+          generatedEvents.add(
+            LifeEventRecord(
+              id = nextSeq,
+              sequenceNo = nextSeq++,
+              year = nextDate.year,
+              month = nextDate.month,
+              day = nextDate.day,
+              category = milestone.category,
+              title = milestone.title,
+              description = milestone.description,
+              isMajor = milestone.isMajor,
+              isPolitical = milestone.isPolitical,
+            )
+          )
+        }
 
-      // 3. Higher education annual tuition & automatic graduation
-      val eduOutcome = educationAndExamEngine.processAnnualEducationTick(
-        player = currentPlayer,
-        currentDate = nextDate,
-        country = snapshot.countryConfig,
-        educationHistory = currentEdu,
-        loans = currentLoans,
-        rng = rng,
-      )
-      currentPlayer = eduOutcome.updatedPlayer
-      currentEdu = eduOutcome.updatedEducationHistory
-      currentLoans = eduOutcome.updatedLoans
-      for (milestone in eduOutcome.milestones) {
-        generatedEvents.add(
-          LifeEventRecord(
-            id = nextSeq,
-            sequenceNo = nextSeq++,
-            year = nextDate.year,
-            month = nextDate.month,
-            day = nextDate.day,
-            category = milestone.category,
-            title = milestone.title,
-            description = milestone.description,
-            isMajor = milestone.isMajor,
-            isPolitical = milestone.isPolitical,
-          )
+        // 3. Higher education annual tuition & automatic graduation
+        val eduOutcome = educationAndExamEngine.processAnnualEducationTick(
+          player = currentPlayer,
+          currentDate = nextDate,
+          country = snapshot.countryConfig,
+          educationHistory = currentEdu,
+          loans = currentLoans,
+          rng = rng,
         )
+        currentPlayer = eduOutcome.updatedPlayer
+        currentEdu = eduOutcome.updatedEducationHistory
+        currentLoans = eduOutcome.updatedLoans
+        for (milestone in eduOutcome.milestones) {
+          generatedEvents.add(
+            LifeEventRecord(
+              id = nextSeq,
+              sequenceNo = nextSeq++,
+              year = nextDate.year,
+              month = nextDate.month,
+              day = nextDate.day,
+              category = milestone.category,
+              title = milestone.title,
+              description = milestone.description,
+              isMajor = milestone.isMajor,
+              isPolitical = milestone.isPolitical,
+            )
+          )
+        }
       }
 
       // 4. World macro, diplomacy, elections, & holidays
@@ -365,13 +399,14 @@ class SimulationEngine(
         currentSocialPosts = appendSocialPosts(currentSocialPosts, worldOutcome.newSocialPosts)
       }
 
-      // 5. Independent NPC lives (careers, marriages, births, mortality & inheritance)
+      // 5. Independent NPC lives (careers, marriages, births, mortality & inheritance + prison strain)
       val npcSnapshot = snapshot.copy(
         world = currentWorld.copy(currentDate = nextDate, nextSequenceNo = nextSeq),
         player = currentPlayer,
         countryState = currentCountryState,
         relationships = currentRelationships,
         npcDetails = currentNpcDetails,
+        prisonState = currentPrison,
       )
       val npcOutcome = relationshipAndNpcEngine.processAnnualNpcLives(
         snapshot = npcSnapshot,
@@ -477,13 +512,45 @@ class SimulationEngine(
       generatedEvents.addAll(peTick.events)
       nextSeq = peTick.nextSequenceNo
 
+      // 9.6 Crime, Court, Prison, Lifestyle, Fame & Childhood expansion ticks
+      val crimeWorkingSnap = snapshot.copy(
+        world = currentWorld.copy(currentDate = nextDate, nextSequenceNo = nextSeq),
+        player = currentPlayer,
+        criminalProfile = currentCriminal,
+        prisonState = currentPrison,
+        fameProfile = currentFame,
+        vehicles = currentVehicles,
+        luxuryAssets = currentLuxury,
+        childhoodProfile = currentChildhood,
+        workplaceState = currentWorkplace,
+        dynastyState = currentDynasty,
+      )
+      val (afterCrimeSnap, crimeEvents) = crimeAndPrisonEngine.processAnnualCrimeAndPrisonTick(crimeWorkingSnap, rng)
+      currentPlayer = afterCrimeSnap.player
+      currentCriminal = afterCrimeSnap.criminalProfile
+      currentPrison = afterCrimeSnap.prisonState
+      nextSeq = afterCrimeSnap.world.nextSequenceNo
+      generatedEvents.addAll(crimeEvents)
+
+      val (afterLifestyleSnap, lifestyleEvents) = lifestyleAndFameEngine.processAnnualLifestyleAndFameTick(afterCrimeSnap, rng)
+      currentPlayer = afterLifestyleSnap.player
+      currentFame = afterLifestyleSnap.fameProfile
+      currentVehicles = afterLifestyleSnap.vehicles
+      currentLuxury = afterLifestyleSnap.luxuryAssets
+      nextSeq = afterLifestyleSnap.world.nextSequenceNo
+      generatedEvents.addAll(lifestyleEvents)
+
+      val afterChildhoodSnap = childhoodEducationEngine.processAnnualChildhoodTick(afterLifestyleSnap, newAge, rng)
+      currentPlayer = afterChildhoodSnap.player
+      currentChildhood = afterChildhoodSnap.childhoodProfile
+
       currentWorld = currentWorld.copy(
         currentDate = nextDate,
         inflationIndex = economyOutcome.updatedInflationIndex,
         globalGdpGrowthPct = worldOutcome.globalGdpGrowthPct,
       )
 
-      // 10. Dynamic event evaluation via EventRepository
+      // 10. Dynamic & deferred multi-stage event evaluation via EventRepository
       val recentCategories = (snapshot.recentEvents + generatedEvents)
         .takeLast(8)
         .map { it.category }
@@ -494,10 +561,25 @@ class SimulationEngine(
         country = snapshot.countryConfig,
         triggeredEventIds = currentTriggeredIds,
         recentCategories = recentCategories,
+        fameLevel = currentFame.fameScore,
+        criminalRank = currentCriminal.criminalRank,
+        isIncarcerated = currentPrison.isIncarcerated,
+        generationNumber = currentDynasty.generationNumber,
+        storyFlags = currentStoryFlags,
       )
 
-      var pickedEvents = eventRepository.pickEventsForTick(evalContext, rng, maxEvents = 2)
-      if (pickedEvents.isEmpty() && rng.chance(0.45)) {
+      val dueDeferred = currentDeferred.filter { it.triggerYear <= nextDate.year }
+      if (dueDeferred.isNotEmpty()) {
+        currentDeferred = currentDeferred.filter { it.triggerYear > nextDate.year }
+      }
+      val deferredDefs = dueDeferred.mapNotNull { eventRepository.findEvent(it.eventId) }
+
+      var pickedEvents = if (deferredDefs.isNotEmpty()) {
+        deferredDefs.take(1) + eventRepository.pickEventsForTick(evalContext, rng, maxEvents = 1)
+      } else {
+        eventRepository.pickEventsForTick(evalContext, rng, maxEvents = 2)
+      }
+      if (pickedEvents.isEmpty() && rng.chance(0.55)) {
         val procedural = eventRepository.buildProceduralEvent(evalContext, rng)
         if (procedural != null) pickedEvents = listOf(procedural)
       }
@@ -524,6 +606,15 @@ class SimulationEngine(
           )
           currentPlayer = resolution.updatedPlayer
           currentPolitics = resolution.updatedPolitics
+          currentFame = currentFame.copy(
+            fameScore = (currentFame.fameScore + resolution.fameDelta).coerceIn(0, 100),
+          )
+          currentCriminal = currentCriminal.copy(
+            notoriety = (currentCriminal.notoriety + resolution.notorietyDelta).coerceIn(0, 100),
+            investigationHeat = (currentCriminal.investigationHeat + resolution.heatDelta).coerceIn(0, 100),
+          )
+          resolution.storyFlag?.let { currentStoryFlags = currentStoryFlags + it }
+          resolution.deferredTrigger?.let { currentDeferred = currentDeferred + it }
           generatedEvents.add(resolution.eventRecord)
           resolution.newsItem?.let {
             generatedNews.add(it)
@@ -532,7 +623,7 @@ class SimulationEngine(
         }
       }
 
-      // 11. Stage 2, 3 & 5 Achievement checks
+      // 11. Stage 2..6 Achievement checks
       val achOutcome = evaluateAchievements(
         achievements = currentAchievements,
         player = currentPlayer,
@@ -546,6 +637,13 @@ class SimulationEngine(
         currentDate = nextDate,
         nextSeqStart = nextSeq,
         relocatedAbroad = false,
+        dynastyState = currentDynasty,
+        criminalProfile = currentCriminal,
+        prisonState = currentPrison,
+        fameProfile = currentFame,
+        vehicles = currentVehicles,
+        luxuryAssets = currentLuxury,
+        childhoodProfile = currentChildhood,
       )
       currentAchievements = achOutcome.first
       generatedEvents.addAll(achOutcome.second)
@@ -610,6 +708,16 @@ class SimulationEngine(
       nationalizationRecords = currentStage4.nationalizationRecords,
       economicPolicyHistory = currentStage4.economicPolicyHistory,
       economicIndicators = currentStage4.economicIndicators,
+      dynastyState = currentDynasty,
+      criminalProfile = currentCriminal,
+      prisonState = currentPrison,
+      fameProfile = currentFame,
+      vehicles = currentVehicles,
+      luxuryAssets = currentLuxury,
+      childhoodProfile = currentChildhood,
+      workplaceState = currentWorkplace,
+      deferredEvents = currentDeferred,
+      storyFlags = currentStoryFlags,
     )
 
     return AgeUpResult(
@@ -695,6 +803,29 @@ class SimulationEngine(
       )
     }
 
+    val updatedFame = snapshot.fameProfile.copy(
+      fameScore = (snapshot.fameProfile.fameScore + choice.consequence.fameDelta).coerceIn(0, 100),
+      followersCount = (snapshot.fameProfile.followersCount + choice.consequence.fameDelta.coerceAtLeast(0) * 320L).coerceAtLeast(0L),
+    )
+    val updatedCriminal = snapshot.criminalProfile.copy(
+      notoriety = (snapshot.criminalProfile.notoriety + choice.consequence.notorietyDelta).coerceIn(0, 100),
+      investigationHeat = (snapshot.criminalProfile.investigationHeat + choice.consequence.heatDelta).coerceIn(0, 100),
+    )
+    val updatedFlags = choice.consequence.setStoryFlag?.let { snapshot.storyFlags + it } ?: snapshot.storyFlags
+    val scheduledDeferred = choice.consequence.scheduleDeferredEventId?.let { targetId ->
+      val delay = choice.consequence.deferredDelayYears.coerceAtLeast(1)
+      DeferredEventTrigger(
+        id = "def_${targetId}_${currentDate.year}",
+        triggerYear = currentDate.year + delay,
+        eventId = targetId,
+        category = pending.category,
+        title = pending.title,
+        contextTag = choice.id,
+        originSummary = "Triggered by '${choice.label}' in ${currentDate.year}",
+      )
+    }
+    val updatedDeferred = if (scheduledDeferred != null) snapshot.deferredEvents + scheduledDeferred else snapshot.deferredEvents
+
     val (updatedAchievements, achievementEvents) = evaluateAchievements(
       achievements = mergeWithLatestAchievements(snapshot.achievements),
       player = updatedPlayer,
@@ -707,6 +838,13 @@ class SimulationEngine(
       country = snapshot.countryConfig,
       currentDate = currentDate,
       nextSeqStart = nextSeq,
+      dynastyState = snapshot.dynastyState,
+      criminalProfile = updatedCriminal,
+      prisonState = snapshot.prisonState,
+      fameProfile = updatedFame,
+      vehicles = snapshot.vehicles,
+      luxuryAssets = snapshot.luxuryAssets,
+      childhoodProfile = snapshot.childhoodProfile,
     )
     nextSeq += achievementEvents.size
 
@@ -715,6 +853,10 @@ class SimulationEngine(
       world = snapshot.world.copy(nextSequenceNo = nextSeq),
       player = updatedPlayer,
       politicalProfile = updatedPolitics,
+      fameProfile = updatedFame,
+      criminalProfile = updatedCriminal,
+      storyFlags = updatedFlags,
+      deferredEvents = updatedDeferred,
       achievements = updatedAchievements,
       recentEvents = (snapshot.recentEvents + appendedEvents).takeLast(MAX_RECENT_EVENTS),
       totalEventCount = snapshot.totalEventCount + appendedEvents.size,
@@ -1749,6 +1891,209 @@ class SimulationEngine(
     )
   }
 
+  // ── Expansion Systems: Generational Dynasty, Crime & Prison, Lifestyle & Fame, Childhood & Interactive Careers ──
+
+  fun getEligibleSuccessors(snapshot: GameSnapshot): List<SuccessorCandidate> =
+    generationalEngine.getEligibleSuccessors(snapshot)
+
+  fun evaluateActiveLifePaths(snapshot: GameSnapshot): List<LifePathType> =
+    generationalEngine.evaluateActiveLifePaths(snapshot)
+
+  suspend fun setWillStrategy(
+    snapshot: GameSnapshot,
+    strategy: WillStrategy,
+    designatedHeirCharId: Long? = null,
+  ): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      generationalEngine.setWillStrategy(it, strategy, designatedHeirCharId)
+    }
+
+  suspend fun continueAsSuccessor(
+    snapshot: GameSnapshot,
+    successorCharId: Long,
+  ): Result<EngineActionResult> =
+    try {
+      val raw = generationalEngine.continueAsSuccessor(snapshot, successorCharId)
+      if (!raw.success) {
+        Result.success(raw)
+      } else {
+        val enriched = evaluateActionAchievementsAndSync(snapshot, raw.snapshot, relocatedAbroad = false)
+        val result = raw.copy(snapshot = enriched)
+        saveRepository.saveSnapshot(enriched, createBackup = true).map { result }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      Result.failure(e)
+    }
+
+  suspend fun resolveFamilySecret(
+    snapshot: GameSnapshot,
+    secretId: String,
+    embraceTransparency: Boolean,
+  ): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      generationalEngine.resolveFamilySecret(it, secretId, embraceTransparency)
+    }
+
+  fun getAvailableCrimes(snapshot: GameSnapshot): List<CrimeActionDefinition> =
+    crimeAndPrisonEngine.availableCrimes(snapshot)
+
+  suspend fun joinCriminalSyndicate(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = true) {
+      crimeAndPrisonEngine.joinSyndicate(it)
+    }
+
+  suspend fun commitCrime(snapshot: GameSnapshot, crimeId: String): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = true) {
+      crimeAndPrisonEngine.commitCrime(it, crimeId)
+    }
+
+  suspend fun hireDefenseAndBail(
+    snapshot: GameSnapshot,
+    counselTier: DefenseCounselTier,
+    postBail: Boolean,
+  ): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      crimeAndPrisonEngine.hireDefenseAndBail(it, counselTier, postBail)
+    }
+
+  suspend fun resolveTrial(snapshot: GameSnapshot, pleadGuilty: Boolean): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = true) {
+      crimeAndPrisonEngine.resolveTrial(it, pleadGuilty)
+    }
+
+  suspend fun assignPrisonJob(snapshot: GameSnapshot, job: PrisonJobType): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      crimeAndPrisonEngine.assignPrisonJob(it, job)
+    }
+
+  suspend fun completePrisonProgram(snapshot: GameSnapshot, program: PrisonProgramType): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      crimeAndPrisonEngine.completePrisonProgram(it, program)
+    }
+
+  suspend fun interactWithPrisonInmate(
+    snapshot: GameSnapshot,
+    inmateId: Long,
+    befriend: Boolean,
+  ): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      crimeAndPrisonEngine.interactWithInmate(it, inmateId, befriend)
+    }
+
+  suspend fun requestPrisonFamilyVisit(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      crimeAndPrisonEngine.requestPrisonFamilyVisit(it)
+    }
+
+  suspend fun petitionParoleOrAppeal(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = true) {
+      crimeAndPrisonEngine.petitionParoleOrAppeal(it)
+    }
+
+  suspend fun expungeCriminalRecord(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = true) {
+      crimeAndPrisonEngine.expungeCriminalRecord(it)
+    }
+
+  fun getVehicleCatalog(): List<LifestyleAndFameEngine.VehicleListing> = lifestyleAndFameEngine.vehicleCatalog
+  fun getLuxuryCatalog(): List<LifestyleAndFameEngine.LuxuryListing> = lifestyleAndFameEngine.luxuryCatalog
+  fun getBrandDealCatalog(): List<LifestyleAndFameEngine.BrandDealTemplate> = lifestyleAndFameEngine.brandDealTemplates
+
+  suspend fun buyVehicle(snapshot: GameSnapshot, listingId: String): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.buyVehicle(it, listingId)
+    }
+
+  suspend fun sellVehicle(snapshot: GameSnapshot, vehicleId: Long): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.sellVehicle(it, vehicleId)
+    }
+
+  suspend fun serviceOrDriveVehicle(
+    snapshot: GameSnapshot,
+    vehicleId: Long,
+    serviceRepair: Boolean,
+  ): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.serviceOrDriveVehicle(it, vehicleId, serviceRepair)
+    }
+
+  suspend fun customizePropertyInterior(
+    snapshot: GameSnapshot,
+    propertyId: Long,
+    style: PropertyInteriorStyle,
+  ): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.customizePropertyInterior(it, propertyId, style)
+    }
+
+  suspend fun buyLuxuryAsset(snapshot: GameSnapshot, listingId: String): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.buyLuxuryAsset(it, listingId)
+    }
+
+  suspend fun sellLuxuryAsset(snapshot: GameSnapshot, assetId: Long): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.sellLuxuryAsset(it, assetId)
+    }
+
+  suspend fun goViralOrInterview(snapshot: GameSnapshot, isInterview: Boolean): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.goViralOrInterview(it, isInterview)
+    }
+
+  suspend fun signBrandDeal(snapshot: GameSnapshot, templateId: String): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = true) {
+      lifestyleAndFameEngine.signBrandDeal(it, templateId)
+    }
+
+  suspend fun resolveFameControversy(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      lifestyleAndFameEngine.resolveControversy(it)
+    }
+
+  suspend fun joinSchoolClub(snapshot: GameSnapshot, clubType: SchoolClubType): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      childhoodEducationEngine.joinClub(it, clubType)
+    }
+
+  suspend fun competeInSchoolClub(snapshot: GameSnapshot, clubType: SchoolClubType): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      childhoodEducationEngine.competeInClubEvent(it, clubType)
+    }
+
+  suspend fun meetSchoolPeerOrMentor(snapshot: GameSnapshot, asRival: Boolean): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      childhoodEducationEngine.meetSchoolPeerOrTeacher(it, asRival)
+    }
+
+  suspend fun startJobInterview(snapshot: GameSnapshot, professionId: String): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      careerEngine.startJobInterview(it, professionId)
+    }
+
+  suspend fun answerJobInterviewQuestion(snapshot: GameSnapshot, optionIndex: Int): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      careerEngine.answerJobInterviewQuestion(it, optionIndex)
+    }
+
+  suspend fun performSpecialtyWorkAction(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      careerEngine.performSpecialtyWorkAction(it)
+    }
+
+  suspend fun interactWorkplace(snapshot: GameSnapshot, confrontRival: Boolean): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      careerEngine.interactWorkplace(it, confrontRival)
+    }
+
+  suspend fun runPerformanceReview(snapshot: GameSnapshot): Result<EngineActionResult> =
+    persistAction(snapshot, createBackup = false) {
+      careerEngine.runPerformanceReview(it)
+    }
+
   // ── Internal Persistence & Achievement Helpers ─────────────────────────────
 
   private suspend fun persistAction(
@@ -1805,6 +2150,13 @@ class SimulationEngine(
       currentDate = after.world.currentDate,
       nextSeqStart = after.world.nextSequenceNo,
       relocatedAbroad = relocatedAbroad || before.countryConfig.id != after.countryConfig.id,
+      dynastyState = after.dynastyState,
+      criminalProfile = after.criminalProfile,
+      prisonState = after.prisonState,
+      fameProfile = after.fameProfile,
+      vehicles = after.vehicles,
+      luxuryAssets = after.luxuryAssets,
+      childhoodProfile = after.childhoodProfile,
     )
     if (achEvents.isEmpty() && updatedAch == after.achievements) {
       return after
@@ -1869,6 +2221,11 @@ class SimulationEngine(
     val updatedPolitics: PoliticalProfile,
     val eventRecord: LifeEventRecord,
     val newsItem: NewsItem?,
+    val fameDelta: Int = 0,
+    val notorietyDelta: Int = 0,
+    val heatDelta: Int = 0,
+    val storyFlag: String? = null,
+    val deferredTrigger: DeferredEventTrigger? = null,
   )
 
   private fun autoResolveEvent(
@@ -1959,7 +2316,29 @@ class SimulationEngine(
         impactTag = if (eventDef.category == EventCategory.POLITICAL) "POLITICS" else "COMMUNITY",
       )
     }
-    return AutoResolvedEvent(nextPlayer, nextPolitics, record, newsItem)
+    val deferred = chosen.consequence.scheduleDeferredEventId?.let { targetId ->
+      val delay = chosen.consequence.deferredDelayYears.coerceAtLeast(1)
+      DeferredEventTrigger(
+        id = "def_${targetId}_${date.year}",
+        triggerYear = date.year + delay,
+        eventId = targetId,
+        category = eventDef.category,
+        title = eventDef.title,
+        contextTag = chosen.id,
+        originSummary = "Triggered in ${date.year}",
+      )
+    }
+    return AutoResolvedEvent(
+      updatedPlayer = nextPlayer,
+      updatedPolitics = nextPolitics,
+      eventRecord = record,
+      newsItem = newsItem,
+      fameDelta = chosen.consequence.fameDelta,
+      notorietyDelta = chosen.consequence.notorietyDelta,
+      heatDelta = chosen.consequence.heatDelta,
+      storyFlag = chosen.consequence.setStoryFlag,
+      deferredTrigger = deferred,
+    )
   }
 
   private fun mergeWithLatestAchievements(existing: List<AchievementRecord>): List<AchievementRecord> {
@@ -1982,6 +2361,13 @@ class SimulationEngine(
     currentDate: SimDate,
     nextSeqStart: Long,
     relocatedAbroad: Boolean = false,
+    dynastyState: DynastyState = DynastyState(),
+    criminalProfile: com.lifeverse.core.model.CriminalProfile = com.lifeverse.core.model.CriminalProfile(),
+    prisonState: com.lifeverse.core.model.PrisonState = com.lifeverse.core.model.PrisonState(),
+    fameProfile: com.lifeverse.core.model.FameProfile = com.lifeverse.core.model.FameProfile(),
+    vehicles: List<com.lifeverse.core.model.VehicleRecord> = emptyList(),
+    luxuryAssets: List<com.lifeverse.core.model.LuxuryAssetRecord> = emptyList(),
+    childhoodProfile: com.lifeverse.core.model.ChildhoodProfile = com.lifeverse.core.model.ChildhoodProfile(),
   ): Pair<List<AchievementRecord>, List<LifeEventRecord>> {
     val age = player.ageAt(currentDate)
     val wealthTarget = (100_000.0 * country.currency.usdExchangeRate.coerceAtLeast(0.5)).roundToLong()
@@ -2014,6 +2400,16 @@ class SimulationEngine(
           ACH_TYCOON -> player.netWorth() >= tycoonTarget
           ACH_PROPERTY_MOGUL -> properties.size >= 2
           ACH_WORLD_TRAVELER -> relocatedAbroad
+          ACH_GEN_DYNASTY -> dynastyState.generationNumber >= 2
+          ACH_MULTI_GEN_LEGACY -> dynastyState.generationNumber >= 3
+          ACH_CLUB_CAPTAIN -> childhoodProfile.clubs.any { it.competitionsWon >= 3 }
+          ACH_SUPERSTAR -> fameProfile.fameScore >= 75
+          ACH_BRAND_ICON -> fameProfile.activeBrandDeals.isNotEmpty()
+          ACH_GARAGE_FLEET -> vehicles.size >= 2
+          ACH_COLLECTOR -> luxuryAssets.size >= 2
+          ACH_SYNDICATE_BOSS -> criminalProfile.criminalRank >= 4
+          ACH_REHABILITATED -> criminalProfile.rehabilitationScore >= 50 || (criminalProfile.criminalRecords.isNotEmpty() && !criminalProfile.hasActiveConvictionRecord)
+          ACH_PRISON_SCHOLAR -> prisonState.completedPrograms.size >= 2
           else -> false
         }
         if (unlockedNow) {
@@ -2044,6 +2440,7 @@ class SimulationEngine(
     listOf(
       AchievementRecord(ACH_FIRST_STEPS, "First Steps", "Completed your first year of life.", "Milestone"),
       AchievementRecord(ACH_SCHOOL_DAYS, "School Days", "Started formal primary education.", "Education"),
+      AchievementRecord(ACH_CLUB_CAPTAIN, "Campus Captain", "Won 3+ competitions to become captain of a school or university club.", "Education"),
       AchievementRecord(ACH_GRADUATE, "Graduate", "Completed secondary school and unlocked adult pathways.", "Education"),
       AchievementRecord(ACH_EXAM_ACE, "Exam Qualifier", "Cleared a competitive entrance or licensing exam.", "Education"),
       AchievementRecord(ACH_GLOBAL_PHYSICIAN, "Global Physician", "Cleared an international medical board (USMLE/PLAB/AMC) and practiced medicine.", "Career"),
@@ -2053,9 +2450,18 @@ class SimulationEngine(
       AchievementRecord(ACH_WEALTH_MILESTONE, "Wealth Milestone", "Built net worth exceeding the \$100K USD local equivalent.", "Finance"),
       AchievementRecord(ACH_TYCOON, "Millionaire Tycoon", "Built net worth exceeding the \$1M USD local equivalent.", "Finance"),
       AchievementRecord(ACH_PROPERTY_MOGUL, "Property Portfolio", "Owned at least two real estate properties simultaneously.", "Real Estate"),
+      AchievementRecord(ACH_GARAGE_FLEET, "Car Collector", "Owned two or more vehicles in your personal garage.", "Lifestyle"),
+      AchievementRecord(ACH_COLLECTOR, "Luxury Connoisseur", "Acquired multiple luxury timepieces, art, or collectibles.", "Lifestyle"),
+      AchievementRecord(ACH_SUPERSTAR, "National Icon", "Built Celebrity Fame above 75% across media and social feeds.", "Fame"),
+      AchievementRecord(ACH_BRAND_ICON, "Brand Ambassador", "Signed an official commercial brand partnership.", "Fame"),
       AchievementRecord(ACH_FAMILY_BOND, "Deep Family Roots", "Nurtured an extraordinary lifelong bond with a loved one.", "Social"),
+      AchievementRecord(ACH_GEN_DYNASTY, "Torchbearer", "Continued the family lineage into Generation II.", "Dynasty"),
+      AchievementRecord(ACH_MULTI_GEN_LEGACY, "Three-Generation Dynasty", "Guided your bloodline and assets through 3+ generations.", "Dynasty"),
       AchievementRecord(ACH_WORLD_TRAVELER, "Global Citizen", "Relocated internationally on a skilled or investor visa.", "World"),
       AchievementRecord(ACH_CIVIC_VOICE, "Civic Voice", "Became actively engaged in public and civic affairs.", "Politics"),
+      AchievementRecord(ACH_SYNDICATE_BOSS, "Underworld Boss", "Rose to Underboss or Kingpin in the criminal underworld.", "Crime"),
+      AchievementRecord(ACH_PRISON_SCHOLAR, "Behind-Bars Scholar", "Completed multiple rehabilitation & education programs inside prison.", "Crime"),
+      AchievementRecord(ACH_REHABILITATED, "Clean Slate", "Rehabilitated or expunged a past criminal record cleanly.", "Crime"),
       AchievementRecord(ACH_CENTENARIAN, "Centenarian", "Celebrated your 100th birthday.", "Milestone"),
     )
 
@@ -2080,6 +2486,16 @@ class SimulationEngine(
     const val ACH_FAMILY_BOND: String = "FAMILY_BOND"
     const val ACH_WORLD_TRAVELER: String = "WORLD_TRAVELER"
     const val ACH_CENTENARIAN: String = "CENTENARIAN"
+    const val ACH_GEN_DYNASTY: String = "GEN_DYNASTY"
+    const val ACH_MULTI_GEN_LEGACY: String = "MULTI_GEN_LEGACY"
+    const val ACH_CLUB_CAPTAIN: String = "CLUB_CAPTAIN"
+    const val ACH_SUPERSTAR: String = "SUPERSTAR"
+    const val ACH_BRAND_ICON: String = "BRAND_ICON"
+    const val ACH_GARAGE_FLEET: String = "GARAGE_FLEET"
+    const val ACH_COLLECTOR: String = "COLLECTOR"
+    const val ACH_SYNDICATE_BOSS: String = "SYNDICATE_BOSS"
+    const val ACH_REHABILITATED: String = "REHABILITATED"
+    const val ACH_PRISON_SCHOLAR: String = "PRISON_SCHOLAR"
 
     private val MAJOR_ACHIEVEMENTS = setOf(
       ACH_GRADUATE,
@@ -2090,6 +2506,9 @@ class SimulationEngine(
       ACH_TYCOON,
       ACH_WORLD_TRAVELER,
       ACH_CENTENARIAN,
+      ACH_GEN_DYNASTY,
+      ACH_MULTI_GEN_LEGACY,
+      ACH_SUPERSTAR,
     )
 
     private val MEDICAL_DOCTOR_PROFESSION_IDS = setOf(

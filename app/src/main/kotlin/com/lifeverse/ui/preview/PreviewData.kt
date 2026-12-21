@@ -347,7 +347,7 @@ object PreviewData {
     familyBackgroundLabel = "Educator Household",
     economicTier = BackgroundTier.MIDDLE_CLASS,
     traits = PersonalityTraits(ambition = 65, intelligence = 72, discipline = 68),
-    scenario = StartingScenario.SCHOLAR,
+    scenario = StartingScenario.CLASSIC,
     difficulty = Difficulty.REALISTIC,
     seedText = "4829104",
   )
